@@ -169,7 +169,6 @@ function vibratePattern(pattern) {
 }
 
 function playScannerFeedback(status) {
-    if (appConfig && appConfig.scanner_sound === false && appConfig.scanner_vibration === false) return;
     const soundEnabled = !appConfig || appConfig.scanner_sound !== false;
     const vibrationEnabled = !appConfig || appConfig.scanner_vibration !== false;
     if (status === "VALID") {
@@ -453,7 +452,7 @@ function applyAppConfig() {
             }
             if (meta.children.length) description.after(meta);
         }
-        renderCustomRegistrationFields(cfg.custom_fields || [], {});
+        renderCustomRegistrationFields(cfg.custom_fields || []);
         const form = document.getElementById("registrationForm");
         if (form && cfg.registration_open === false) {
             form.querySelectorAll("input, select, button").forEach((el) => el.disabled = true);
@@ -470,16 +469,15 @@ function applyAppConfig() {
     document.title = `${page === "notfound" ? "Page not found" : page === "settings" ? "Settings" : page === "scanner" ? "Scanner" : page === "admin" ? "Dashboard" : "Register"} · ${cfg.event_name || "Entry Desk"}`;
 }
 
-function renderCustomRegistrationFields(fields, coreSettings = {}) {
+function renderCustomRegistrationFields(fields) {
     const form = document.getElementById("registrationForm");
     if (!form) return;
-    form.querySelectorAll("[data-custom-registration-field], [data-configurable-core-field]").forEach((node) => { if (node.dataset.configurableCoreField) node.remove(); else node.remove(); });
+    form.querySelectorAll("[data-custom-registration-field]").forEach((node) => node.remove());
     const submit = document.getElementById("registrationSubmit");
-    const makeInput = (field, key, isCore = false) => {
+    const makeInput = (field, key) => {
         const wrapper = document.createElement("label");
         wrapper.className = `field ${field.width === "half" ? "configured-half" : field.width === "third" ? "configured-third" : "configured-full"}`;
-        wrapper.dataset.customRegistrationField = isCore ? "false" : "true";
-        if (isCore) wrapper.dataset.configurableCoreField = key;
+        wrapper.dataset.customRegistrationField = "true";
         wrapper.append(document.createTextNode(field.label || key));
         let input;
         const type = field.type || "text";
@@ -493,8 +491,8 @@ function renderCustomRegistrationFields(fields, coreSettings = {}) {
         } else {
             input = document.createElement("input"); input.type = ["text","email","tel","number","date","url","checkbox"].includes(type) ? type : "text";
         }
-        input.name = isCore ? key : `custom_${key}`;
-        if (!isCore) input.dataset.customKey = key;
+        input.name = `custom_${key}`;
+        input.dataset.customKey = key;
         input.required = Boolean(field.required && type !== "checkbox");
         input.placeholder = field.placeholder || "";
         if (type === "checkbox") { input.value = "true"; input.required = Boolean(field.required); }
@@ -507,7 +505,7 @@ function renderCustomRegistrationFields(fields, coreSettings = {}) {
         if (field.help_text) { const small = document.createElement("small"); small.textContent = field.help_text; wrapper.append(small); }
         form.insertBefore(wrapper, submit);
     };
-    fields.forEach((field) => { if (field && field.key && field.label) makeInput(field, field.key, false); });
+    fields.forEach((field) => { if (field && field.key && field.label) makeInput(field, field.key); });
 }
 
 function customFieldEditorRow(field = {}) {
@@ -615,7 +613,7 @@ function populateSettingsForm(form, editor, config) {
         const control = form.elements.namedItem(key);
         if (!control) return;
         if (control.type === "checkbox") control.checked = Boolean(value);
-        else if (control.type !== "file") control.value = value ?? "";
+        else control.value = value ?? "";
     });
     editor.replaceChildren();
     (config.custom_fields || []).forEach((field) => editor.append(customFieldEditorRow(field)));
@@ -1410,18 +1408,6 @@ function initAdminPage() {
     setActiveFilterButton(activeFilter);
     loadStudents();
 }
-
-// ======================================================
-// Settings Page
-// ======================================================
-// Settings has no page-specific logic beyond the shared auth gate
-// (see the DOMContentLoaded bootstrap below) plus the Lock Page
-// feature, which is wired up by enableSessionLockButtons() above.
-
-// ======================================================
-// Lock Page
-// ======================================================
-// See enableSessionLockButtons() in the UI Helpers section above.
 
 // ======================================================
 // Event Listeners
