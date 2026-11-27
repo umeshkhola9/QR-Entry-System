@@ -210,3 +210,8 @@ The backend validates field values during registration as well as the browser, s
 ## JSON Backups
 
 Use **Export JSON** on the admin dashboard to download all student records, attendance history, custom/dynamic field values, and application settings. Use **Import JSON** to restore a backup. ADD mode preserves current settings and skips existing QR tokens; REPLACE mode replaces entry records and restores settings when they are present in the file. Dynamic values are preserved in `extra_data`, including nested JSON values and fields unknown to the current form. Legacy `roll_no`, `course`, and `contact` columns may be blank; only `name` is required for an imported record, and a missing QR token is generated automatically. The importer accepts this app's versioned backup, a `{ "students": [...] }` JSON object, or a bare JSON array of records. Back up current data before using REPLACE.
+
+
+## Render deployment note (PostgreSQL driver fix)
+
+The backend supports both SQLAlchemy PostgreSQL drivers (`psycopg` v3 and `psycopg2`). Both are included in `requirements.txt` to avoid startup failures when a Render `DATABASE_URL` selects either driver. For deployment, commit and push the updated project files to the connected GitHub repository, then use Render **Manual Deploy → Deploy latest commit**. Verify the deploy log checks out the new commit and installs both driver packages.
