@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import threading
@@ -9,7 +10,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import select, update
+from sqlalchemy import delete, inspect, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -54,8 +55,6 @@ def sanitize_input(value: str, field_name: str) -> str:
 
 
 def ensure_database_schema() -> None:
-    from sqlalchemy import inspect
-
     inspector = inspect(engine)
     if "students" not in inspector.get_table_names():
         return
@@ -67,10 +66,12 @@ def ensure_database_schema() -> None:
         for index in indexes:
             if index.get("name") == "ix_students_roll_no" and index.get("unique"):
                 connection.exec_driver_sql("DROP INDEX IF EXISTS ix_students_roll_no")
-        refreshed = __import__("sqlalchemy").inspect(connection).get_indexes("students")
+        refreshed = inspect(connection).get_indexes("students")
         if not any(index.get("name") == "ix_students_roll_no" for index in refreshed):
-            try: connection.exec_driver_sql("CREATE INDEX ix_students_roll_no ON students (roll_no)")
-            except Exception: pass
+            try:
+                connection.exec_driver_sql("CREATE INDEX ix_students_roll_no ON students (roll_no)")
+            except Exception:
+                pass
         if "entry_at" not in columns:
             column_type = "DATETIME" if engine.dialect.name == "sqlite" else "TIMESTAMP"
             connection.exec_driver_sql(f"ALTER TABLE students ADD COLUMN entry_at {column_type}")
@@ -98,9 +99,8 @@ DEFAULT_SETTINGS = {
     "registration_open": True,
     "scanner_sound": True,
     "scanner_vibration": True,
-    "course_options": ["BCA 1st", "BCA 2nd", "BCA 3rd", "PGDCA"],
     "custom_fields": [],
-    "field_settings": {},
+    "search_field": "",
 }
 
 def get_settings(db: Session) -> dict:
@@ -111,9 +111,7 @@ def get_settings(db: Session) -> dict:
         db.commit()
         db.refresh(row)
     result = DEFAULT_SETTINGS.copy()
-    result.update(row.config or {})
-    result["field_settings"] = {}
-    result.setdefault("search_field", "")
+    result.update({key: value for key, value in (row.config or {}).items() if key in DEFAULT_SETTINGS})
     return result
 
 def clean_settings(payload: dict) -> dict:
@@ -134,15 +132,13 @@ def clean_settings(payload: dict) -> dict:
     if not result["event_name"]:
         raise HTTPException(status_code=400, detail="Event name is required.")
     color = str(result.get("brand_color", "#0b6fb8"))
-    if not __import__("re").fullmatch(r"#[0-9a-fA-F]{6}", color):
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
         raise HTTPException(status_code=400, detail="Brand color must be a valid hex color.")
     result["brand_color"] = color
     result["theme"] = result.get("theme") if result.get("theme") in ("system", "light", "dark") else "system"
     result["registration_open"] = bool(result.get("registration_open", True))
     result["scanner_sound"] = bool(result.get("scanner_sound", True))
     result["scanner_vibration"] = bool(result.get("scanner_vibration", True))
-    options = result.get("course_options", [])
-    result["course_options"] = [str(x).strip()[:120] for x in options if str(x).strip()][:50] or DEFAULT_SETTINGS["course_options"]
     fields = result.get("custom_fields", [])
     if not isinstance(fields, list) or len(fields) > 30:
         raise HTTPException(status_code=400, detail="Add up to 30 custom fields.")
@@ -156,7 +152,7 @@ def clean_settings(payload: dict) -> dict:
         key = str(item.get("key", "")).strip()
         key = key[:1].upper() + key[1:]  # first letter uppercase, rest kept as typed
         label = str(item.get("label", "")).strip()[:80]
-        if not __import__("re").fullmatch(r"[A-Z][A-Za-z0-9_]{0,39}", key) or key.lower() in reserved_keys or not label:
+        if not re.fullmatch(r"[A-Z][A-Za-z0-9_]{0,39}", key) or key.lower() in reserved_keys or not label:
             raise HTTPException(status_code=400, detail="Each custom field needs a label and a valid, non-reserved key.")
         if key.lower() in seen_keys:
             raise HTTPException(status_code=400, detail=f"Custom field key '{key}' is duplicated.")
@@ -181,12 +177,13 @@ def clean_settings(payload: dict) -> dict:
             raise HTTPException(status_code=400, detail=f"Minimum cannot exceed maximum for '{label}'.")
         pattern = str(item.get("pattern", ""))[:200]
         if pattern:
-            try: __import__("re").compile(pattern)
-            except Exception: raise HTTPException(status_code=400, detail=f"Invalid validation pattern for '{label}'.")
+            try:
+                re.compile(pattern)
+            except Exception:
+                raise HTTPException(status_code=400, detail=f"Invalid validation pattern for '{label}'.")
         safe_fields.append({"key":key,"label":label,"type":field_type,"required":bool(item.get("required",False)),"unique":bool(item.get("unique",False)),"search":bool(item.get("search",False)),"placeholder":str(item.get("placeholder", ""))[:160],"help_text":str(item.get("help_text", ""))[:250],"options":options,"min_length":min_length,"max_length":max_length,"min":minimum,"max":maximum,"pattern":pattern,"width":item.get("width") if item.get("width") in ("full","half","third") else "full"})
     result["custom_fields"] = safe_fields
     # Name is the only built-in registration field. All other fields are user-defined.
-    result["field_settings"] = {}
     unique_fields = [f for f in safe_fields if f.get("unique")]
     if not safe_fields:
         result["search_field"] = ""
@@ -199,7 +196,6 @@ def clean_settings(payload: dict) -> dict:
         result["search_field"] = (selected_search[0] if selected_search else unique_fields[0])["key"]
         for field in safe_fields:
             field["search"] = field["key"] == result["search_field"]
-    result["field_settings"] = {}
     return result
 
 app = FastAPI(
@@ -286,7 +282,7 @@ def health_check():
 @app.get("/public-config")
 def public_config(db: Session = Depends(get_db)) -> dict:
     settings = get_settings(db)
-    return {key: settings[key] for key in ("event_name", "organization_name", "event_date", "event_location", "event_description", "logo_url", "brand_color", "theme", "registration_open", "scanner_sound", "scanner_vibration", "custom_fields", "field_settings", "search_field")}
+    return {key: settings[key] for key in ("event_name", "organization_name", "event_date", "event_location", "event_description", "logo_url", "brand_color", "theme", "registration_open", "scanner_sound", "scanner_vibration", "custom_fields", "search_field")}
 
 @app.get("/api/settings")
 def read_settings(db: Session = Depends(get_db), _admin: str = Depends(require_admin)) -> dict:
@@ -357,7 +353,6 @@ def _register_student(payload: RegisterStudentRequest, db: Session) -> RegisterS
     definitions = settings.get("custom_fields", [])
     allowed_keys = {field["key"] for field in definitions}
     extra_data = {key: value for key, value in extra_data.items() if key in allowed_keys}
-    import re
     existing_students = db.execute(select(Student)).scalars().all()
     for field in definitions:
         key, label = field["key"], field.get("label", field["key"])
@@ -394,14 +389,12 @@ def _register_student(payload: RegisterStudentRequest, db: Session) -> RegisterS
         # Store a plain string, never a nested object or list supplied by the client.
         extra_data[key] = text_value
 
-    roll_no = ""
-    course = ""
-    contact = ""
     token = generate_token()
     while db.execute(select(Student).where(Student.token == token)).scalar_one_or_none():
         token = generate_token()
 
-    student = Student(name=name, roll_no=roll_no, course=course, contact=contact, token=token, extra_data=extra_data)
+    # roll_no/course/contact are legacy NOT NULL columns, kept empty for new registrations.
+    student = Student(name=name, roll_no="", course="", contact="", token=token, extra_data=extra_data)
 
     try:
         db.add(student)
@@ -411,7 +404,7 @@ def _register_student(payload: RegisterStudentRequest, db: Session) -> RegisterS
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Unable to register student because the roll number or token already exists.",
+            detail="Unable to register because the generated token already exists. Please try again.",
         )
     except Exception as exc:
         db.rollback()
@@ -560,7 +553,7 @@ def export_json_backup(
             "app_settings": settings_row.config if settings_row else get_settings(db),
         },
     }
-    content = __import__("json").dumps(backup, ensure_ascii=False, indent=2, default=str)
+    content = json.dumps(backup, ensure_ascii=False, indent=2, default=str)
     return StreamingResponse(
         iter([content]),
         media_type="application/json; charset=utf-8",
@@ -576,9 +569,6 @@ async def import_json_backup(
     _admin: str = Depends(require_admin),
 ) -> dict:
     """Import JSON backups while preserving arbitrary dynamic fields."""
-    import json
-    from sqlalchemy import delete
-
     if not file.filename or Path(file.filename).suffix.lower() != ".json":
         raise HTTPException(status_code=400, detail="Only JSON files are supported.")
     mode = (mode or "").strip().lower()
@@ -762,7 +752,6 @@ def edit_student(
     settings = get_settings(db)
     definitions = settings.get("custom_fields", [])
     existing_students = db.execute(select(Student).where(Student.id != student_id)).scalars().all()
-    import re
     for field in definitions:
         key = field.get("key")
         if not key:
