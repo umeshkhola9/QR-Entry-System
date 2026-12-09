@@ -283,6 +283,15 @@ tbody tr:hover:has(.empty-state){background:transparent}
 .field-advanced[open]>summary::after{transform:rotate(-135deg) translateY(-2px)}
 .field-advanced[open]>summary{border-bottom:1px solid var(--line);color:var(--ink)}
 .field-advanced .field-editor-grid{padding:16px 14px 18px}
+.pattern-field,.pattern-presets{grid-column:1/-1}
+.pattern-presets{display:grid;gap:8px;min-width:0}
+.pattern-presets__head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pattern-presets__title{font-size:.9rem;font-weight:600}
+.pattern-presets__head .btn{min-height:32px;padding:0 12px;font-size:.82rem}
+.pattern-presets__grid{display:flex;flex-wrap:wrap;gap:6px}
+.pattern-chip{min-height:34px;padding:0 11px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface-2);color:var(--ink);font:inherit;font-weight:600;font-size:.82rem;line-height:1.2;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.pattern-chip:hover{border-color:var(--brand);color:var(--brand)}
+.pattern-chip[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
 .field-rule-toggles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .field-rule-toggles .check-row{padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);align-items:flex-start}
 .field-rule-toggles .check-row:has(input:checked){border-color:var(--brand);background:var(--brand-tint)}

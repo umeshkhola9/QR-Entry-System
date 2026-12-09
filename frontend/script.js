@@ -514,6 +514,24 @@ function renderCustomRegistrationFields(fields) {
 // created / edited / removed through modal dialogs and are saved to the server
 // immediately after the user confirms (GET + PUT /api/settings).
 // ---------------------------------------------------------------------------
+// One-click validation patterns offered under "Custom validation pattern". Each `pattern` is
+// written to the existing `pattern` property, so it must work in an HTML pattern attribute
+// (full-string match, "v" flag: a literal hyphen is escaped) and in Python `re.fullmatch`.
+const PATTERN_PRESETS = [
+    { id: "digits", label: "0-9", hint: "Numbers only", pattern: "[0-9]+" },
+    { id: "upper", label: "A-Z", hint: "Uppercase letters only", pattern: "[A-Z]+" },
+    { id: "lower", label: "a-z", hint: "Lowercase letters only", pattern: "[a-z]+" },
+    { id: "upper-lower", label: "A-Z & a-z", hint: "Uppercase and lowercase letters", pattern: "[A-Za-z]+" },
+    { id: "digits-upper", label: "0-9 & A-Z", hint: "Numbers and uppercase letters", pattern: "[0-9A-Z]+" },
+    { id: "digits-lower", label: "0-9 & a-z", hint: "Numbers and lowercase letters", pattern: "[0-9a-z]+" },
+    { id: "upper-lower-digits", label: "A-Z & a-z & 0-9", hint: "Letters and numbers", pattern: "[A-Za-z0-9]+" },
+    { id: "alphanumeric", label: "Alphanumeric", hint: "Uppercase, lowercase and numbers", pattern: "[A-Za-z0-9]+" },
+    { id: "letters-only", label: "Letters Only", hint: "Uppercase and lowercase letters", pattern: "[A-Za-z]+" },
+    { id: "alnum-underscore", label: "Numbers + Letters + _", hint: "Letters, numbers and underscore", pattern: "[A-Za-z0-9_]+" },
+    { id: "alnum-hyphen", label: "Numbers + Letters + -", hint: "Letters, numbers and hyphen", pattern: "[A-Za-z0-9\\-]+" },
+    { id: "alnum-underscore-hyphen", label: "Numbers + Letters + _ -", hint: "Letters, numbers, underscore and hyphen", pattern: "[A-Za-z0-9_\\-]+" },
+    { id: "email-chars", label: "Email Characters", hint: "Common email-compatible characters", pattern: "[A-Za-z0-9._%+\\-@]+" }
+];
 let customFieldsState = [];
 const CUSTOM_FIELD_MAX = 30;
 const CUSTOM_FIELD_RESERVED_KEYS = ["name", "extra_data"];
@@ -673,7 +691,11 @@ function openCustomFieldModal(existingKey, onSaved) {
                 <label class="field">Maximum length<input data-prop="max_length" type="number" min="1" max="5000"></label>
                 <label class="field" data-number-only>Minimum value<input data-prop="min" type="number" step="any" placeholder="No minimum"></label>
                 <label class="field" data-number-only>Maximum value<input data-prop="max" type="number" step="any" placeholder="No maximum"></label>
-                <label class="field">Custom validation pattern<input data-prop="pattern" maxlength="200" placeholder="e.g. [A-Z0-9]+"><small>Regular expression; leave blank for no custom pattern.</small></label>
+                <label class="field pattern-field">Custom validation pattern<input data-prop="pattern" maxlength="200" placeholder="e.g. [A-Z0-9]+"><small>Regular expression; leave blank for no custom pattern.</small></label>
+                <div class="pattern-presets" role="group" aria-labelledby="cfPresetTitle">
+                    <div class="pattern-presets__head"><span class="pattern-presets__title" id="cfPresetTitle">Quick Select Patterns</span><button type="button" class="btn btn--sm" data-pattern-clear aria-label="Clear the validation pattern">Clear</button></div>
+                    <div class="pattern-presets__grid" data-pattern-presets></div>
+                </div>
             </div></details>
             <div class="field-rule-toggles">
                 <label class="check-row"><input data-prop="required" type="checkbox"><span><strong>Required</strong><small>Must be filled.</small></span></label>
@@ -716,6 +738,45 @@ function openCustomFieldModal(existingKey, onSaved) {
     $("unique").addEventListener("change", () => { if (!$("unique").checked) $("search").checked = false; });
     overlay.addEventListener("input", () => showError(""));
     syncType();
+
+    // Quick Select Patterns: buttons only write to the normal pattern input (typing still works).
+    const patternInput = $("pattern");
+    const presetGrid = overlay.querySelector("[data-pattern-presets]");
+    let activePresetId = "";
+    const presetButtons = PATTERN_PRESETS.map((preset) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "pattern-chip";
+        button.textContent = preset.label;
+        button.title = `${preset.hint}: ${preset.pattern}`;
+        button.setAttribute("aria-label", `${preset.label} — ${preset.hint}`);
+        button.setAttribute("aria-pressed", "false");
+        button.addEventListener("click", () => {
+            patternInput.value = preset.pattern;
+            activePresetId = preset.id;
+            syncPresetState();
+            showError("");
+        });
+        presetGrid.append(button);
+        return { preset, button };
+    });
+    // Highlight a button only while the input equals its pattern exactly. Some buttons share a
+    // pattern, so the last clicked one stays highlighted; otherwise the first match is used.
+    function syncPresetState() {
+        const current = patternInput.value.trim();
+        const stillActive = presetButtons.find(({ preset }) => preset.id === activePresetId && preset.pattern === current);
+        const match = stillActive || presetButtons.find(({ preset }) => preset.pattern === current);
+        activePresetId = match ? match.preset.id : "";
+        presetButtons.forEach(({ preset, button }) => button.setAttribute("aria-pressed", String(Boolean(match) && preset.id === activePresetId)));
+    }
+    patternInput.addEventListener("input", syncPresetState);
+    overlay.querySelector("[data-pattern-clear]").addEventListener("click", () => {
+        patternInput.value = "";
+        syncPresetState();
+        showError("");
+        patternInput.focus();
+    });
+    syncPresetState();
 
     const close = () => {
         overlay.remove();
