@@ -447,3 +447,23 @@ tbody tr:hover:has(.empty-state){background:transparent}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
+
+/* Custom registration fields: compact list rows and popups (Settings) */
+.custom-field-row.custom-field-row--compact{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px}
+.custom-field-label{min-width:0;flex:1;font-weight:600;overflow-wrap:anywhere}
+.custom-field-actions{display:flex;gap:8px;flex-shrink:0}
+.cf-overlay{z-index:1200;padding:18px;overflow:auto}
+.cf-overlay--confirm{z-index:1300}
+.cf-card{width:min(680px,100%);max-height:calc(100vh - 36px);max-height:calc(100dvh - 36px);overflow:auto;text-align:left;outline:none}
+.cf-card--confirm{width:min(440px,100%)}
+.cf-card--confirm p{line-height:1.5}
+.cf-actions{justify-content:flex-end;margin-top:4px}
+.cf-card--confirm .cf-actions{margin-top:20px}
+.cf-error{min-height:0}
+@media (max-width:720px){
+  .cf-overlay{padding:10px;align-items:end}
+  .cf-card{padding:22px 18px 18px}
+  .cf-actions{display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .cf-actions .btn{padding:0 10px;white-space:normal}
+  .custom-field-row.custom-field-row--compact{padding:10px 12px}
+}

@@ -508,41 +508,322 @@ function renderCustomRegistrationFields(fields) {
     fields.forEach((field) => { if (field && field.key && field.label) makeInput(field, field.key); });
 }
 
+// ---------------------------------------------------------------------------
+// Custom registration fields (Settings page)
+// The list shown in Settings is rendered from `customFieldsState`. Fields are
+// created / edited / removed through modal dialogs and are saved to the server
+// immediately after the user confirms (GET + PUT /api/settings).
+// ---------------------------------------------------------------------------
+let customFieldsState = [];
+const CUSTOM_FIELD_MAX = 30;
+const CUSTOM_FIELD_RESERVED_KEYS = ["name", "extra_data"];
+
+function cloneFields(fields) {
+    return JSON.parse(JSON.stringify(Array.isArray(fields) ? fields : []));
+}
+
+// Generic Confirm / Cancel dialog (same overlay + card styling as the other
+// modals). Resolves true on Confirm and false on Cancel or Escape.
+function showConfirmDialog({ title, message, confirmLabel = "Confirm", cancelLabel = "Cancel", danger = false }) {
+    return new Promise((resolve) => {
+        const previouslyFocused = document.activeElement;
+        const overlay = document.createElement("div");
+        overlay.className = "auth-overlay cf-overlay cf-overlay--confirm";
+        overlay.innerHTML = `<section class="auth-card cf-card cf-card--confirm" role="alertdialog" aria-modal="true" aria-labelledby="cfConfirmTitle" aria-describedby="cfConfirmText" tabindex="-1">
+            <h2 id="cfConfirmTitle"></h2><p id="cfConfirmText"></p>
+            <div class="page-actions cf-actions"><button type="button" class="btn" data-confirm-cancel></button><button type="button" class="btn ${danger ? "btn--danger" : "btn--primary"}" data-confirm-ok></button></div>
+        </section>`;
+        overlay.querySelector("#cfConfirmTitle").textContent = title;
+        overlay.querySelector("#cfConfirmText").textContent = message;
+        const okButton = overlay.querySelector("[data-confirm-ok]");
+        const cancelButton = overlay.querySelector("[data-confirm-cancel]");
+        okButton.textContent = confirmLabel;
+        cancelButton.textContent = cancelLabel;
+        const finish = (result) => {
+            overlay.remove();
+            if (previouslyFocused && typeof previouslyFocused.focus === "function" && document.contains(previouslyFocused)) previouslyFocused.focus();
+            resolve(result);
+        };
+        okButton.addEventListener("click", () => finish(true));
+        cancelButton.addEventListener("click", () => finish(false));
+        overlay.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); finish(false); }
+        });
+        document.body.appendChild(overlay);
+        // Destructive actions default to Cancel so a stray Enter cannot delete.
+        (danger ? cancelButton : okButton).focus();
+    });
+}
+
+// Builds a field key (the id used in stored registrations) from a label.
+function buildCustomFieldKey(label, existingKeys) {
+    const taken = new Set(existingKeys.map((key) => String(key).toLowerCase()));
+    let base = String(label).normalize("NFKD").replace(/[^A-Za-z0-9]+/g, " ").trim().split(" ").filter(Boolean)
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join("");
+    if (!base || !/^[A-Za-z]/.test(base)) base = `Field${base}`;
+    base = base.slice(0, 40);
+    if (CUSTOM_FIELD_RESERVED_KEYS.includes(base.toLowerCase())) base = `Custom${base}`.slice(0, 40);
+    let candidate = base;
+    let counter = 2;
+    while (taken.has(candidate.toLowerCase())) {
+        const suffix = String(counter++);
+        candidate = base.slice(0, 40 - suffix.length) + suffix;
+    }
+    return candidate;
+}
+
+function isDuplicateCustomLabel(label, fields, ignoreKey) {
+    const wanted = label.trim().toLowerCase();
+    if (wanted === "name") return true; // built-in field
+    return fields.some((field) => field.key !== ignoreKey && String(field.label || "").trim().toLowerCase() === wanted);
+}
+
+// The "at least one unique field" rule is enforced by the server too; checking
+// here lets us explain it before anything is sent.
+function uniqueRuleMessage(fields) {
+    if (fields.length && !fields.some((field) => field.unique)) {
+        return "Mark at least one registration field as unique so the dashboard can search records reliably.";
+    }
+    return "";
+}
+
+// Normal (read-only) view: label + Edit + Remove only.
 function customFieldEditorRow(field = {}) {
-    const row = document.createElement("div"); row.className = "custom-field-row";
-    row.innerHTML = `
-      <div class="custom-field-top"><span class="custom-field-number">Custom field</span><button type="button" class="btn btn--sm btn--danger" data-remove-field aria-label="Remove this field">Remove</button></div>
-      <div class="form-grid field-editor-grid">
-        <label class="field">Field label<input data-prop="label" maxlength="80" value="${escapeHtml(field.label || "")}" placeholder="Department" required></label>
-        <label class="field">Field key<input data-prop="key" maxlength="40" pattern="[A-Z][A-Za-z0-9_]*" value="${escapeHtml(field.key || "")}" placeholder="Department" required><small>Changing the key won't rename data already saved.</small></label>
-        <label class="field">Input type<select data-prop="type"><option value="text">Short text</option><option value="textarea">Long text</option><option value="email">Email</option><option value="tel">Phone</option><option value="number">Number</option><option value="date">Date</option><option value="url">Website URL</option><option value="select">Dropdown</option><option value="checkbox">Checkbox</option></select></label>
-        <label class="field">Layout width<select data-prop="width"><option value="full">Full width</option><option value="half">Half width</option><option value="third">One-third width</option></select></label>
-        <label class="field custom-options">Dropdown options<input data-prop="options" value="${escapeHtml((field.options || []).join(", "))}" placeholder="IT, Commerce, Arts"><small>Separate options with commas.</small></label>
-      </div>
-      <details class="field-advanced"><summary>More options</summary><div class="form-grid field-editor-grid">
-        <label class="field">Placeholder<input data-prop="placeholder" maxlength="160" value="${escapeHtml(field.placeholder || "")}" placeholder="e.g. Enter department"></label>
-        <label class="field">Help text<input data-prop="help_text" maxlength="250" value="${escapeHtml(field.help_text || "")}" placeholder="Shown below the field"></label>
-        <label class="field">Minimum length<input data-prop="min_length" type="number" min="0" max="500" value="${Number(field.min_length || 0)}"></label>
-        <label class="field">Maximum length<input data-prop="max_length" type="number" min="1" max="5000" value="${Number(field.max_length || 250)}"></label>
-        <label class="field">Minimum value<input data-prop="min" type="number" step="any" value="${field.min ?? ""}" placeholder="No minimum"></label>
-        <label class="field">Maximum value<input data-prop="max" type="number" step="any" value="${field.max ?? ""}" placeholder="No maximum"></label>
-        <label class="field">Custom validation pattern<input data-prop="pattern" maxlength="200" value="${escapeHtml(field.pattern || "")}" placeholder="e.g. [A-Z0-9]+"><small>Regular expression; leave blank for no custom pattern.</small></label>
-      </div></details>
-      <div class="field-rule-toggles">
-        <label class="check-row"><input data-prop="required" type="checkbox" ${field.required ? "checked" : ""}><span><strong>Required</strong><small>Must be filled.</small></span></label>
-        <label class="check-row"><input data-prop="unique" type="checkbox" ${field.unique ? "checked" : ""}><span><strong>Unique / no duplicates</strong><small>Reject an already registered value.</small></span></label>
-        <label class="check-row"><input data-prop="search" type="checkbox" ${field.search ? "checked" : ""}><span><strong>Use for student search</strong><small>Must also be unique. Only one field is used.</small></span></label>
-      </div><p class="field-error" data-field-error role="status"></p>`;
-    row.querySelector('[data-prop="type"]').value = field.type || "text";
-    row.querySelector('[data-prop="width"]').value = field.width || "full";
-    const updateType = () => { row.querySelector(".custom-options").hidden = row.querySelector('[data-prop="type"]').value !== "select"; const numeric = row.querySelectorAll('[data-prop="min"], [data-prop="max"]'); numeric.forEach(el => el.closest("label").hidden = row.querySelector('[data-prop="type"]').value !== "number"); };
-    row.querySelector('[data-prop="type"]').addEventListener("change", () => { updateType(); markSettingsDirty(); });
-    const keyInputEl = row.querySelector('[data-prop="key"]');
-    const capitalizeKey = () => { const v = keyInputEl.value.replace(/[^A-Za-z0-9_]/g, ""); const fixed = v.charAt(0).toUpperCase() + v.slice(1); if (fixed !== keyInputEl.value) keyInputEl.value = fixed; };
-    keyInputEl.addEventListener("input", capitalizeKey);
-    capitalizeKey();
-    row.querySelectorAll("input, select").forEach(control => control.addEventListener("input", () => { row.classList.remove("has-error"); if (control.dataset.prop === "search" && control.checked) { document.querySelectorAll('#customFieldsEditor [data-prop="search"]').forEach(other => { if (other !== control) other.checked = false; }); row.querySelector('[data-prop="unique"]').checked = true; } if (control.dataset.prop === "unique" && !control.checked) row.querySelector('[data-prop="search"]').checked = false; markSettingsDirty(); updateSettingsPreview(); }));
-    row.querySelector("[data-remove-field]").addEventListener("click", () => { row.remove(); updateCustomFieldCount(); markSettingsDirty(); updateSettingsPreview(); }); updateType(); return row;
+    const row = document.createElement("div");
+    row.className = "custom-field-row custom-field-row--compact";
+    row.dataset.fieldKey = field.key || "";
+    row.innerHTML = `<span class="custom-field-label"></span>
+        <div class="custom-field-actions">
+            <button type="button" class="btn btn--sm" data-edit-field></button>
+            <button type="button" class="btn btn--sm btn--danger" data-remove-field></button>
+        </div>`;
+    const label = field.label || field.key || "";
+    row.querySelector(".custom-field-label").textContent = label;
+    const edit = row.querySelector("[data-edit-field]");
+    const remove = row.querySelector("[data-remove-field]");
+    edit.textContent = "Edit"; edit.setAttribute("aria-label", `Edit field ${label}`);
+    remove.textContent = "Remove"; remove.setAttribute("aria-label", `Remove field ${label}`);
+    return row;
+}
+
+function renderCustomFieldList() {
+    const editor = document.getElementById("customFieldsEditor");
+    if (!editor) return;
+    editor.replaceChildren(...customFieldsState.map((field) => customFieldEditorRow(field)));
+    updateCustomFieldCount();
+}
+
+// Saves the custom field list. The mutation is applied to the list currently on
+// the server (not to this page's copy) so a change made on another device is not
+// overwritten, and other, still unsaved, edits in the Settings form are not sent.
+async function persistCustomFields(mutate) {
+    const current = await parseJsonResponse(await authFetch("/api/settings", { cache: "no-store" }));
+    const nextFields = mutate(cloneFields(current.custom_fields));
+    const ruleMessage = uniqueRuleMessage(nextFields);
+    if (ruleMessage) throw new Error(ruleMessage);
+    current.custom_fields = nextFields;
+    const saved = await parseJsonResponse(await authFetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(current)
+    }));
+    customFieldsState = cloneFields(saved.custom_fields);
+    appConfig = { ...appConfig, custom_fields: saved.custom_fields, search_field: saved.search_field };
+    try {
+        const cached = JSON.parse(localStorage.getItem("entryDeskPublicConfig") || "null");
+        if (cached && typeof cached === "object") {
+            cached.custom_fields = saved.custom_fields;
+            cached.search_field = saved.search_field;
+            localStorage.setItem("entryDeskPublicConfig", JSON.stringify(cached));
+        }
+    } catch (error) { /* cache is optional */ }
+    // These fields are now saved, so they must not count as unsaved changes.
+    try {
+        const snapshot = JSON.parse(settingsInitialSnapshot || "{}");
+        snapshot.custom_fields = cloneFields(customFieldsState);
+        settingsInitialSnapshot = JSON.stringify(snapshot);
+    } catch (error) { /* ignore */ }
+    renderCustomFieldList();
+    markSettingsDirty();
+    updateSettingsPreview();
+    return saved;
+}
+
+// Create / edit popup. `existingKey` is null when creating a new field.
+function openCustomFieldModal(existingKey, onSaved) {
+    const existing = existingKey ? customFieldsState.find((field) => field.key === existingKey) : null;
+    if (existingKey && !existing) return;
+    const field = existing || {};
+    const previouslyFocused = document.activeElement;
+    const overlay = document.createElement("div");
+    overlay.className = "auth-overlay cf-overlay";
+    overlay.innerHTML = `<section class="auth-card cf-card" role="dialog" aria-modal="true" aria-labelledby="cfTitle" tabindex="-1">
+        <h2 id="cfTitle"></h2><p id="cfIntro"></p>
+        <form id="cfForm" class="auth-form" novalidate>
+            <div class="form-grid field-editor-grid">
+                <label class="field">Field label<input data-prop="label" maxlength="80" placeholder="e.g. Department" autocomplete="off" required></label>
+                <label class="field">Input type<select data-prop="type"><option value="text">Short text</option><option value="textarea">Long text</option><option value="email">Email</option><option value="tel">Phone</option><option value="number">Number</option><option value="date">Date</option><option value="url">Website URL</option><option value="select">Dropdown</option><option value="checkbox">Checkbox</option></select></label>
+                <label class="field">Layout width<select data-prop="width"><option value="full">Full width</option><option value="half">Half width</option><option value="third">One-third width</option></select></label>
+                <label class="field custom-options">Dropdown options<input data-prop="options" placeholder="IT, Commerce, Arts"><small>Separate options with commas.</small></label>
+            </div>
+            <details class="field-advanced"><summary>More options</summary><div class="form-grid field-editor-grid">
+                <label class="field">Placeholder<input data-prop="placeholder" maxlength="160" placeholder="e.g. Enter department"></label>
+                <label class="field">Help text<input data-prop="help_text" maxlength="250" placeholder="Shown below the field"></label>
+                <label class="field">Minimum length<input data-prop="min_length" type="number" min="0" max="500"></label>
+                <label class="field">Maximum length<input data-prop="max_length" type="number" min="1" max="5000"></label>
+                <label class="field" data-number-only>Minimum value<input data-prop="min" type="number" step="any" placeholder="No minimum"></label>
+                <label class="field" data-number-only>Maximum value<input data-prop="max" type="number" step="any" placeholder="No maximum"></label>
+                <label class="field">Custom validation pattern<input data-prop="pattern" maxlength="200" placeholder="e.g. [A-Z0-9]+"><small>Regular expression; leave blank for no custom pattern.</small></label>
+            </div></details>
+            <div class="field-rule-toggles">
+                <label class="check-row"><input data-prop="required" type="checkbox"><span><strong>Required</strong><small>Must be filled.</small></span></label>
+                <label class="check-row"><input data-prop="unique" type="checkbox"><span><strong>Unique / no duplicates</strong><small>Reject an already registered value.</small></span></label>
+                <label class="check-row"><input data-prop="search" type="checkbox"><span><strong>Use for search</strong><small>Must also be unique. Only one field is used.</small></span></label>
+            </div>
+            <div class="inline-message cf-error" data-cf-error aria-live="polite" role="alert"></div>
+            <div class="page-actions cf-actions"><button type="button" class="btn" data-cf-cancel>Cancel</button><button type="submit" class="btn btn--primary" data-cf-save>Save</button></div>
+        </form></section>`;
+    const $ = (prop) => overlay.querySelector(`[data-prop="${prop}"]`);
+    overlay.querySelector("#cfTitle").textContent = existing ? "Edit registration field" : "Add registration field";
+    overlay.querySelector("#cfIntro").textContent = existing
+        ? "Update this field. Existing registrations keep their saved answers."
+        : "Create a field participants will fill in when they register.";
+    $("label").value = field.label || "";
+    $("type").value = field.type || "text";
+    $("width").value = field.width || "full";
+    $("options").value = (field.options || []).join(", ");
+    $("placeholder").value = field.placeholder || "";
+    $("help_text").value = field.help_text || "";
+    $("min_length").value = Number(field.min_length || 0);
+    $("max_length").value = Number(field.max_length || 250);
+    $("min").value = field.min ?? "";
+    $("max").value = field.max ?? "";
+    $("pattern").value = field.pattern || "";
+    $("required").checked = Boolean(field.required);
+    $("unique").checked = Boolean(field.unique);
+    $("search").checked = Boolean(field.search);
+
+    const errorNode = overlay.querySelector("[data-cf-error]");
+    const saveButton = overlay.querySelector("[data-cf-save]");
+    const cancelButton = overlay.querySelector("[data-cf-cancel]");
+    const showError = (text) => { errorNode.textContent = text || ""; errorNode.className = `inline-message cf-error${text ? " error" : ""}`; };
+    const syncType = () => {
+        overlay.querySelector(".custom-options").hidden = $("type").value !== "select";
+        overlay.querySelectorAll("[data-number-only]").forEach((node) => { node.hidden = $("type").value !== "number"; });
+    };
+    $("type").addEventListener("change", () => { syncType(); showError(""); });
+    $("search").addEventListener("change", () => { if ($("search").checked) $("unique").checked = true; });
+    $("unique").addEventListener("change", () => { if (!$("unique").checked) $("search").checked = false; });
+    overlay.addEventListener("input", () => showError(""));
+    syncType();
+
+    const close = () => {
+        overlay.remove();
+        if (previouslyFocused && typeof previouslyFocused.focus === "function" && document.contains(previouslyFocused)) previouslyFocused.focus();
+    };
+    cancelButton.addEventListener("click", close);
+    overlay.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault(); close(); } });
+
+    // Reads the form into a field object and returns { error } or { value }.
+    const readForm = () => {
+        const label = $("label").value.trim();
+        const type = $("type").value;
+        const options = $("options").value.split(",").map((item) => item.trim()).filter(Boolean);
+        const minLength = Number($("min_length").value || 0);
+        const maxLength = Number($("max_length").value || 250);
+        const minValue = $("min").value.trim();
+        const maxValue = $("max").value.trim();
+        const pattern = $("pattern").value.trim();
+        if (!label) return { error: "Enter a field label." };
+        if (isDuplicateCustomLabel(label, customFieldsState, existing ? existing.key : null)) return { error: "A registration field with this label already exists." };
+        if (type === "select" && !options.length) return { error: "Add at least one dropdown option." };
+        if (type === "select" && new Set(options.map((item) => item.toLowerCase())).size !== options.length) return { error: "Dropdown options must be different from each other." };
+        if (!Number.isFinite(minLength) || !Number.isFinite(maxLength) || minLength < 0 || minLength > 500 || maxLength < 1 || maxLength > 5000) return { error: "Length limits must be between 0–500 (minimum) and 1–5000 (maximum)." };
+        if (minLength > maxLength) return { error: "Minimum length cannot be larger than maximum length." };
+        if (type === "number" && minValue !== "" && maxValue !== "" && Number(minValue) > Number(maxValue)) return { error: "Minimum value cannot be larger than maximum value." };
+        if (pattern) { try { new RegExp(pattern); } catch (error) { return { error: "The custom validation pattern is not a valid regular expression." }; } }
+        const unique = $("unique").checked || $("search").checked;
+        const value = {
+            label, key: existing ? existing.key : "", type,
+            options: type === "select" ? options : [],
+            required: $("required").checked, unique, search: $("search").checked,
+            placeholder: $("placeholder").value.trim(), help_text: $("help_text").value.trim(),
+            min_length: minLength, max_length: maxLength,
+            min: type === "number" && minValue !== "" ? minValue : null,
+            max: type === "number" && maxValue !== "" ? maxValue : null,
+            pattern, width: $("width").value
+        };
+        return { value };
+    };
+
+    overlay.querySelector("#cfForm").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (saveButton.disabled) return;
+        if (!existing && customFieldsState.length >= CUSTOM_FIELD_MAX) { showError(`You can add up to ${CUSTOM_FIELD_MAX} custom fields.`); return; }
+        const { error, value } = readForm();
+        if (error) { showError(error); return; }
+        // Pre-check the unique rule against what the list will look like.
+        const preview = customFieldsState.filter((item) => !existing || item.key !== existing.key).concat([value]);
+        const ruleMessage = uniqueRuleMessage(preview);
+        if (ruleMessage) { showError(ruleMessage); return; }
+
+        const confirmed = await showConfirmDialog({
+            title: existing ? "Save changes to this field?" : "Save this custom field?",
+            message: existing
+                ? `Do you really want to save your changes to “${value.label}”? The updated field will be used on the registration form right away.`
+                : `Do you really want to add “${value.label}” to the registration form? It will be available to participants right away.`,
+            confirmLabel: "Confirm"
+        });
+        if (!confirmed) return; // nothing is saved; the popup stays open
+        saveButton.disabled = true; cancelButton.disabled = true;
+        saveButton.textContent = "Saving...";
+        try {
+            await persistCustomFields((list) => {
+                if (isDuplicateCustomLabel(value.label, list, existing ? existing.key : null)) throw new Error("A registration field with this label already exists.");
+                if (value.search) list.forEach((item) => { item.search = false; });
+                if (existing) {
+                    const index = list.findIndex((item) => item.key === existing.key);
+                    if (index === -1) throw new Error("This field no longer exists. Reload the page and try again.");
+                    list[index] = { ...value, key: existing.key };
+                } else {
+                    if (list.length >= CUSTOM_FIELD_MAX) throw new Error(`You can add up to ${CUSTOM_FIELD_MAX} custom fields.`);
+                    list.push({ ...value, key: buildCustomFieldKey(value.label, list.map((item) => item.key)) });
+                }
+                return list;
+            });
+            close();
+            if (typeof onSaved === "function") onSaved(existing ? `“${value.label}” updated.` : `“${value.label}” added.`);
+        } catch (saveError) {
+            showError(saveError.message || "Could not save the field.");
+            saveButton.disabled = false; cancelButton.disabled = false;
+            saveButton.textContent = "Save";
+        }
+    });
+
+    document.body.appendChild(overlay);
+    overlay.querySelector(".cf-card").focus();
+    $("label").focus();
+}
+
+async function removeCustomField(key, onDone, onError) {
+    const field = customFieldsState.find((item) => item.key === key);
+    if (!field) return;
+    const ruleMessage = uniqueRuleMessage(customFieldsState.filter((item) => item.key !== key));
+    if (ruleMessage) { onError(`“${field.label}” is the only unique field. Mark another field as unique before removing it.`); return; }
+    const confirmed = await showConfirmDialog({
+        title: "Remove this field?",
+        message: `Do you really want to remove “${field.label}”? It will no longer appear on the registration form. Answers already collected are not deleted.`,
+        confirmLabel: "Remove",
+        danger: true
+    });
+    if (!confirmed) return;
+    try {
+        await persistCustomFields((list) => {
+            if (!list.some((item) => item.key === key)) throw new Error("This field was already removed. Reload the page.");
+            return list.filter((item) => item.key !== key);
+        });
+        onDone(`“${field.label}” removed.`);
+    } catch (error) { onError(error.message || "Could not remove the field."); }
 }
 
 let settingsInitialSnapshot = "";
@@ -551,10 +832,7 @@ function settingsSnapshot(form, editor) {
     const payload = {};
     ["event_name", "organization_name", "event_date", "event_location", "event_description", "logo_url", "brand_color", "theme"].forEach((key) => payload[key] = form.elements.namedItem(key).value);
     ["registration_open", "scanner_sound", "scanner_vibration"].forEach((key) => payload[key] = form.elements.namedItem(key).checked);
-    payload.custom_fields = [...editor.querySelectorAll(".custom-field-row")].map((row) => {
-        const get = (key) => row.querySelector(`[data-prop="${key}"]`);
-        return {label:get("label").value.trim(),key:get("key").value.trim(),type:get("type").value,options:(get("options")?.value || "").split(",").map(x=>x.trim()).filter(Boolean),required:get("required").checked,unique:get("unique").checked,search:get("search").checked,placeholder:get("placeholder").value,help_text:get("help_text").value,min_length:Number(get("min_length").value||0),max_length:Number(get("max_length").value||250),min:get("min")?.value || null,max:get("max")?.value || null,pattern:get("pattern").value,width:get("width").value};
-    });
+    payload.custom_fields = cloneFields(customFieldsState);
     return payload;
 }
 
@@ -575,10 +853,9 @@ function markSettingsDirty() {
 }
 
 function updateCustomFieldCount() {
-    const count = document.querySelectorAll("#customFieldsEditor .custom-field-row").length;
+    const count = customFieldsState.length;
     const target = document.getElementById("customFieldCount");
     if (target) target.textContent = `${count} ${count === 1 ? "field" : "fields"}`;
-    document.querySelectorAll("#customFieldsEditor .custom-field-number").forEach((node, index) => node.textContent = `Custom field ${index + 1}`);
 }
 
 function updateSettingsPreview() {
@@ -601,7 +878,7 @@ function updateSettingsPreview() {
     const reg = document.getElementById("summaryRegistration");
     if (reg) { reg.textContent = form.elements.namedItem("registration_open").checked ? "Open" : "Closed"; reg.classList.toggle("is-closed", !form.elements.namedItem("registration_open").checked); }
     const fields = document.getElementById("summaryFields");
-    if (fields) fields.textContent = editor.querySelectorAll(".custom-field-row").length;
+    if (fields) fields.textContent = customFieldsState.length;
     const sound = document.getElementById("summarySound");
     if (sound) sound.textContent = form.elements.namedItem("scanner_sound").checked ? "On" : "Off";
     const vibration = document.getElementById("summaryVibration");
@@ -615,9 +892,8 @@ function populateSettingsForm(form, editor, config) {
         if (control.type === "checkbox") control.checked = Boolean(value);
         else control.value = value ?? "";
     });
-    editor.replaceChildren();
-    (config.custom_fields || []).forEach((field) => editor.append(customFieldEditorRow(field)));
-    updateCustomFieldCount();
+    customFieldsState = cloneFields(config.custom_fields);
+    renderCustomFieldList();
     updateSettingsPreview();
     settingsInitialSnapshot = JSON.stringify(settingsSnapshot(form, editor));
     settingsIsDirty = false;
@@ -666,14 +942,23 @@ async function initSettingsPage() {
         saveButton.disabled = true;
         return;
     }
+    const showFieldNotice = (text, type) => setMessage(message, text, type);
     document.getElementById("addCustomField").addEventListener("click", () => {
-        if (editor.querySelectorAll(".custom-field-row").length >= 30) {
-            setMessage(message, "You can add up to 30 custom fields.", "warning");
+        if (customFieldsState.length >= CUSTOM_FIELD_MAX) {
+            setMessage(message, `You can add up to ${CUSTOM_FIELD_MAX} custom fields.`, "warning");
             return;
         }
-        editor.append(customFieldEditorRow());
-        updateCustomFieldCount(); markSettingsDirty(); updateSettingsPreview();
-        editor.lastElementChild?.querySelector('[data-prop="label"]')?.focus();
+        openCustomFieldModal(null, (text) => showFieldNotice(text, "success"));
+    });
+    editor.addEventListener("click", (event) => {
+        const row = event.target.closest(".custom-field-row");
+        if (!row || !editor.contains(row)) return;
+        const key = row.dataset.fieldKey;
+        if (event.target.closest("[data-edit-field]")) {
+            openCustomFieldModal(key, (text) => showFieldNotice(text, "success"));
+        } else if (event.target.closest("[data-remove-field]")) {
+            removeCustomField(key, (text) => showFieldNotice(text, "success"), (text) => showFieldNotice(text, "error"));
+        }
     });
     form.addEventListener("input", () => { markSettingsDirty(); updateSettingsPreview(); });
     form.addEventListener("change", () => { markSettingsDirty(); updateSettingsPreview(); });
@@ -693,36 +978,8 @@ async function initSettingsPage() {
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
         const payload = settingsSnapshot(form, editor);
-        const keys = new Set();
-        let invalidRow = null;
-        for (const row of editor.querySelectorAll(".custom-field-row")) {
-            const keyInput = row.querySelector('[data-prop="key"]');
-            const labelInput = row.querySelector('[data-prop="label"]');
-            const type = row.querySelector('[data-prop="type"]').value;
-            const optionsText = row.querySelector('[data-prop="options"]').value;
-            const errorNode = row.querySelector("[data-field-error]");
-            row.classList.remove("has-error"); errorNode.textContent = "";
-            if (!labelInput.value.trim() || !keyInput.checkValidity()) {
-                errorNode.textContent = "Add a label and a valid field key."; invalidRow = row;
-            } else if (keys.has(keyInput.value.trim().toLowerCase())) {
-                errorNode.textContent = "Each field key must be unique."; invalidRow = row;
-            } else if (type === "select" && !optionsText.split(",").some((option) => option.trim())) {
-                errorNode.textContent = "Add at least one dropdown option."; invalidRow = row;
-            }
-            keys.add(keyInput.value.trim().toLowerCase());
-            if (invalidRow) { row.classList.add("has-error"); break; }
-        }
-        if (invalidRow) {
-            setMessage(message, "Please fix the highlighted custom field before saving.", "error");
-            invalidRow.scrollIntoView({ behavior: "smooth", block: "center" });
-            invalidRow.querySelector("input:invalid")?.focus();
-            return;
-        }
-        const allRows = [...document.querySelectorAll("#customFieldsEditor .custom-field-row")];
-        const selectedSearch = allRows.filter(row => row.querySelector('[data-prop="search"]')?.checked);
-        if (selectedSearch.length > 1) { setMessage(message, "Choose only one student search field.", "error"); return; }
-        selectedSearch.forEach(row => { row.querySelector('[data-prop="unique"]').checked = true; });
-        if (allRows.length && !allRows.some(row => row.querySelector('[data-prop="unique"]')?.checked)) { setMessage(message, "Mark at least one field as unique so the dashboard can search records reliably.", "error"); return; }
+        const ruleMessage = uniqueRuleMessage(customFieldsState);
+        if (ruleMessage) { setMessage(message, ruleMessage, "error"); return; }
         setButtonLoading(saveButton, true, "Saving...");
         saveButton.disabled = true;
         try {
