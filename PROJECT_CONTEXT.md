@@ -231,7 +231,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 ## 8. Frontend function index (`frontend/script.js`)
 
-**Globals:** `page` (= `body.dataset.page`), `JWT_STORAGE_KEY="jwt"` (sessionStorage), `appConfig` (public config), `settingsInitialSnapshot` / `settingsIsDirty`, `adminSearchField` / `adminFieldLabels` / `adminFields`, `CAMERA_STATUS_CLASS_MAP`, `THEME_STORAGE_KEY="theme"` (localStorage). localStorage key `entryDeskPublicConfig` caches `/public-config`.
+**Globals:** `customFieldsState` (custom fields currently saved on the server, as shown in Settings), `page` (= `body.dataset.page`), `JWT_STORAGE_KEY="jwt"` (sessionStorage), `appConfig` (public config), `settingsInitialSnapshot` / `settingsIsDirty`, `adminSearchField` / `adminFieldLabels` / `adminFields`, `CAMERA_STATUS_CLASS_MAP`, `THEME_STORAGE_KEY="theme"` (localStorage). localStorage key `entryDeskPublicConfig` caches `/public-config`.
 
 | Function | Purpose |
 |---|---|
@@ -249,10 +249,16 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `applyBrandColor(color)` | sets `--brand` and `--on-brand` by luminance |
 | `applyAppConfig()` | brand, theme, logo, titles; registration heading/meta; closed-registration lock; scanner heading |
 | `renderCustomRegistrationFields(fields)` | builds inputs (`name="custom_<Key>"`, `data-custom-key`) before the submit button |
-| `customFieldEditorRow(field)` | one custom-field editor card in Settings |
-| `settingsSnapshot`, `markSettingsDirty`, `updateCustomFieldCount`, `updateSettingsPreview`, `populateSettingsForm` | Settings form state, dirty tracking, live preview |
+| `customFieldEditorRow(field)` | compact read-only row in Settings: field label + Edit + Remove (`data-edit-field`, `data-remove-field`, `data-field-key`) |
+| `renderCustomFieldList` | renders `customFieldsState` into `#customFieldsEditor` and updates the count |
+| `openCustomFieldModal(key\|null, onSaved)` | Add / Edit popup (label, type, width, options, placeholder, help text, length/value limits, pattern, required / unique / search); validates, asks `showConfirmDialog`, then saves via `persistCustomFields` |
+| `removeCustomField(key, onDone, onError)` | confirm dialog, then removes one field via `persistCustomFields` |
+| `persistCustomFields(mutate)` | GET `/api/settings`, apply `mutate` to the server's `custom_fields`, PUT back the full settings; refreshes `customFieldsState`, `appConfig`, the localStorage cache and the dirty snapshot |
+| `showConfirmDialog({title,message,confirmLabel,danger})` | reusable Confirm / Cancel dialog; resolves true / false |
+| `buildCustomFieldKey`, `isDuplicateCustomLabel`, `uniqueRuleMessage`, `cloneFields` | key generation from a label, duplicate-label check (also blocks "Name"), unique-field rule message, deep copy |
+| `settingsSnapshot` (custom fields come from `customFieldsState`), `markSettingsDirty`, `updateCustomFieldCount`, `updateSettingsPreview`, `populateSettingsForm` | Settings form state, dirty tracking, live preview |
 | `initSettingsAccordion` | single-open section accordion |
-| `initSettingsPage` | load `/api/settings`; add / discard / save (PUT) with client validation |
+| `initSettingsPage` | load `/api/settings`; Add / Edit / Remove custom fields through popups (saved immediately after confirmation); discard / save (PUT) for the other settings |
 | `initRegistrationPage` | submit → POST `/register`; shows ticket QR and download link |
 | `setCameraCardStatus`, `setScanStatus` | scanner status UI |
 | `initScannerPage` | html5-qrcode start / switch camera; inner `verifyToken` (POST `/verify`), `startScanner`, `waitForScannerLibrary` |
@@ -271,7 +277,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 - **Registration:** `register.html` form (`name` + dynamic custom inputs) → `initRegistrationPage` builds `{name, extra_data}` (checkbox → boolean, others → string) → `POST /register` → `{token, qr_code_url}` → ticket shows `<img src="/qr/<token>">`, the token text and a download link → `GET /qr/{token}`. Typing again after issue resets the ticket.
 - **Scan:** `protectPage(initScannerPage)` → wait for `Html5Qrcode` (CDN) → camera (`environment`, fallback `user`) → decoded text → `verifyToken` (ignores repeats: 1.8 s lock, 1.6 s same-token guard) → `POST /verify` → `VALID|INVALID|USED` → `playScannerFeedback` + `setScanStatus`.
 - **Dashboard:** `loadStudents` fetches `GET /students` (auth) and `GET /public-config` in parallel → `adminFields`, `adminSearchField` → `renderStudents` builds columns: Name + configured fields + any extra keys found in the data + Status / QR / Registered / Entered / Actions. Actions: Enter (`/manual-entry/{id}`), Undo (`/reset-entry/{id}`), Edit (`PUT /student/{id}`), WhatsApp (`https://wa.me/<phone>?text=…` with an absolute `/qr/<token>` link), Delete (`DELETE /student/{id}`), Export (`GET /export-json`), Import (`window.prompt` A/R/C → `POST /import-json`).
-- **Settings:** `initSettingsPage` → `GET /api/settings` → `populateSettingsForm` → edits (dirty tracking, live theme/brand preview) → client checks (label/key, duplicate keys, dropdown options, one search field, ≥1 unique) → `PUT /api/settings` → `clean_settings` → response replaces `appConfig` → `applyAppConfig`. Other devices pick the change up on their next `/public-config` fetch.
+- **Settings:** `initSettingsPage` → `GET /api/settings` → `populateSettingsForm` → edits (dirty tracking, live theme/brand preview) → custom fields are managed separately: Add / Edit open a popup, Save asks for confirmation, Remove asks for confirmation, and each confirmed change is saved at once with `persistCustomFields` (fresh `GET /api/settings`, change applied to that list, `PUT /api/settings` with the other settings exactly as stored, so unsaved edits elsewhere in the form are not saved) → the "Save settings" bar saves the remaining settings with `PUT /api/settings` after a ≥1-unique check → `clean_settings` → response replaces `appConfig` → `applyAppConfig`. Other devices pick the change up on their next `/public-config` fetch.
 
 ### 9.2 Coupling rules (change both sides together)
 - **Setting key:** `DEFAULT_SETTINGS` + `clean_settings` (+ the `public_config` key tuple if public) in `main.py`; `settingsSnapshot` / `populateSettingsForm` / the `settings.html` control (`name=` equals the key) in the frontend.
@@ -285,7 +291,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | Staff login / session | `auth.py`, `login` | `protectPage`, `authFetch`, `showSessionContinueModal`, `enableSessionLockButtons`, login overlay in scanner/admin/settings HTML |
 | Rate limiting | `AttemptLimiter`, `login_limiter`, `register_limiter`, `client_ip` | – |
 | Public registration | `register_student`, `_register_student`, `RegisterStudentRequest/Response` | `register.html`, `initRegistrationPage`, `renderCustomRegistrationFields` |
-| Custom registration fields | `clean_settings` | `settings.html`, `customFieldEditorRow`, `settingsSnapshot`, `initSettingsPage` |
+| Custom registration fields | `clean_settings` | `settings.html`, `customFieldEditorRow`, `renderCustomFieldList`, `openCustomFieldModal`, `removeCustomField`, `persistCustomFields`, `showConfirmDialog`, `initSettingsPage` |
 | Unique / searchable field | `clean_settings`, `_register_student`, `edit_student` | `renderStudents`, `studentFieldValue`, `loadStudents` |
 | QR generation / download | `generate_qr_image`, `get_qr` | `initRegistrationPage`, `buildStudentQrUrl` |
 | Scanning and verification | `verify_qr` | `scanner.html`, `initScannerPage`, `setScanStatus`, `playScannerFeedback` |
@@ -310,7 +316,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 - **register.html:** `#registrationForm` (input `name="name"`), `#registrationSubmit`, `#registrationMessage`, `#registrationResult` (`data-state` empty/issued), `#qrImage`, `#ticketName`, `#resultToken`, `#downloadQrButton`.
 - **scanner.html:** `#cameraPill`, `#switchCameraButton`, `#scannerViewport`, `#scannerHint`, `#scanStatus`, `#scanTitle`, `#scanMessage`, `.scanner-panel`.
 - **admin.html:** `#importJsonInput`, `#importJsonButton`, `#downloadJsonButton`, `#refreshStudents`, `#statTotal`, `#statUsed`, `#statRemaining`, `#statPercent`, `#statProgress`, `#searchRoll`, `.filter-chip[data-filter]`, `#adminMessage`, `#studentsTableHead`, `#studentsTableBody`. The Edit modal (`#editEntryOverlay` etc.) is created by JS.
-- **settings.html:** `#settingsForm` (controls named `event_name, organization_name, event_date, event_location, event_description, logo_url, theme, brand_color, registration_open, scanner_sound, scanner_vibration`), `#customFieldsEditor`, `#addCustomField`, `#customFieldCount`, `#discardSettingsButton`, `#saveSettingsButton`, `#settingsMessage`, `#settingsDirtyLabel`, `#saveBarTitle`, `#saveBarHint`, `#brandColorValue`, `#summaryEventName`, `#summaryEventMeta`, `#summaryRegistration`, `#summaryFields`, `#summarySound`, `#summaryVibration`.
+- **settings.html:** `#settingsForm` (controls named `event_name, organization_name, event_date, event_location, event_description, logo_url, theme, brand_color, registration_open, scanner_sound, scanner_vibration`), `#customFieldsEditor` (list of label + Edit + Remove rows), `#addCustomField`, `#customFieldCount`, `#discardSettingsButton`, `#saveSettingsButton`, `#settingsMessage`, `#settingsDirtyLabel`, `#saveBarTitle`, `#saveBarHint`, `#brandColorValue`, `#summaryEventName`, `#summaryEventMeta`, `#summaryRegistration`, `#summaryFields`, `#summarySound`, `#summaryVibration`.
 
 ---
 
