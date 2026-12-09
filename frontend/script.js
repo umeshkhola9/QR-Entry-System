@@ -525,8 +525,6 @@ const PATTERN_PRESETS = [
     { id: "digits-upper", label: "0-9 & A-Z", hint: "Numbers and uppercase letters", pattern: "[0-9A-Z]+" },
     { id: "digits-lower", label: "0-9 & a-z", hint: "Numbers and lowercase letters", pattern: "[0-9a-z]+" },
     { id: "upper-lower-digits", label: "A-Z & a-z & 0-9", hint: "Letters and numbers", pattern: "[A-Za-z0-9]+" },
-    { id: "alphanumeric", label: "Alphanumeric", hint: "Uppercase, lowercase and numbers", pattern: "[A-Za-z0-9]+" },
-    { id: "letters-only", label: "Letters Only", hint: "Uppercase and lowercase letters", pattern: "[A-Za-z]+" },
     { id: "alnum-underscore", label: "Numbers + Letters + _", hint: "Letters, numbers and underscore", pattern: "[A-Za-z0-9_]+" },
     { id: "alnum-hyphen", label: "Numbers + Letters + -", hint: "Letters, numbers and hyphen", pattern: "[A-Za-z0-9\\-]+" },
     { id: "alnum-underscore-hyphen", label: "Numbers + Letters + _ -", hint: "Letters, numbers, underscore and hyphen", pattern: "[A-Za-z0-9_\\-]+" },
@@ -742,7 +740,6 @@ function openCustomFieldModal(existingKey, onSaved) {
     // Quick Select Patterns: buttons only write to the normal pattern input (typing still works).
     const patternInput = $("pattern");
     const presetGrid = overlay.querySelector("[data-pattern-presets]");
-    let activePresetId = "";
     const presetButtons = PATTERN_PRESETS.map((preset) => {
         const button = document.createElement("button");
         button.type = "button";
@@ -753,21 +750,16 @@ function openCustomFieldModal(existingKey, onSaved) {
         button.setAttribute("aria-pressed", "false");
         button.addEventListener("click", () => {
             patternInput.value = preset.pattern;
-            activePresetId = preset.id;
             syncPresetState();
             showError("");
         });
         presetGrid.append(button);
         return { preset, button };
     });
-    // Highlight a button only while the input equals its pattern exactly. Some buttons share a
-    // pattern, so the last clicked one stays highlighted; otherwise the first match is used.
+    // Highlight a button only while the input equals its pattern exactly.
     function syncPresetState() {
         const current = patternInput.value.trim();
-        const stillActive = presetButtons.find(({ preset }) => preset.id === activePresetId && preset.pattern === current);
-        const match = stillActive || presetButtons.find(({ preset }) => preset.pattern === current);
-        activePresetId = match ? match.preset.id : "";
-        presetButtons.forEach(({ preset, button }) => button.setAttribute("aria-pressed", String(Boolean(match) && preset.id === activePresetId)));
+        presetButtons.forEach(({ preset, button }) => button.setAttribute("aria-pressed", String(preset.pattern === current)));
     }
     patternInput.addEventListener("input", syncPresetState);
     overlay.querySelector("[data-pattern-clear]").addEventListener("click", () => {
