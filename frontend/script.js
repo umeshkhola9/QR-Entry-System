@@ -50,6 +50,7 @@ async function authFetch(url, options = {}) {
     const response = await fetch(url, { ...options, headers });
     if (response.status === 401) {
         clearAuthToken();
+        queueToast("error", "Your session expired. Please log in again.");
         window.location.reload();
         throw new Error("Session expired. Please log in again.");
     }
@@ -123,6 +124,174 @@ function formatDate(value) {
         hour12: true,
     });
 }
+
+// ======================================================
+// Toast Notifications
+// ======================================================
+// showToast(type, message, options) — type: success | error | warning | info
+// Each type has its own colour, icon, title, ARIA role and display time.
+// Works on every screen size: top-right card on tablets/desktops, full-width
+// card under the header on phones (safe-area aware, swipe to dismiss).
+
+const TOAST_ICONS = {
+    success: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    error: '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>',
+    warning: '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.4v.1"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/>',
+};
+const TOAST_TYPES = {
+    success: { title: "Success", duration: 3800 },
+    error: { title: "Error", duration: 6500 },
+    warning: { title: "Warning", duration: 5500 },
+    info: { title: "Info", duration: 4200 },
+};
+const TOAST_MAX_VISIBLE = 4;
+const TOAST_PENDING_KEY = "pendingToast";
+
+function getToastRegion() {
+    let region = document.getElementById("toastRegion");
+    if (!region) {
+        region = document.createElement("div");
+        region.id = "toastRegion";
+        region.className = "toast-region";
+        region.setAttribute("aria-label", "Notifications");
+        document.body.appendChild(region);
+    }
+    return region;
+}
+
+function dismissToast(toast) {
+    if (!toast || toast.dataset.leaving) return;
+    toast.dataset.leaving = "true";
+    clearTimeout(toast._timer);
+    toast.classList.add("is-leaving");
+    const remove = () => toast.remove();
+    toast.addEventListener("transitionend", remove, { once: true });
+    window.setTimeout(remove, 400);
+}
+
+function showToast(type, message, options = {}) {
+    if (!message) return null;
+    if (!TOAST_TYPES[type]) type = "info";
+    const text = String(message);
+    const region = getToastRegion();
+    const duration = options.duration ?? TOAST_TYPES[type].duration;
+
+    // Same message already on screen: keep one card and restart its timer.
+    const existing = [...region.children].find((node) => node.dataset.key === `${type}|${text}` && !node.dataset.leaving);
+    if (existing) {
+        existing.classList.remove("is-bump");
+        void existing.offsetWidth;
+        existing.classList.add("is-bump");
+        existing._restart?.();
+        return existing;
+    }
+
+    const toast = document.createElement("div");
+    toast.className = `toast toast--${type}`;
+    toast.dataset.key = `${type}|${text}`;
+    toast.setAttribute("role", type === "error" || type === "warning" ? "alert" : "status");
+    toast.innerHTML = `
+        <span class="toast__icon" aria-hidden="true"><svg viewBox="0 0 24 24">${TOAST_ICONS[type]}</svg></span>
+        <div class="toast__body"><strong class="toast__title"></strong><p class="toast__text"></p></div>
+        <button type="button" class="toast__close" aria-label="Dismiss notification"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        <span class="toast__bar" aria-hidden="true"></span>`;
+    toast.querySelector(".toast__title").textContent = options.title || TOAST_TYPES[type].title;
+    toast.querySelector(".toast__text").textContent = text;
+    toast.style.setProperty("--toast-duration", `${duration}ms`);
+
+    // Auto-dismiss timer that pauses while the person hovers, touches or focuses the toast.
+    let remaining = duration;
+    let startedAt = 0;
+    const start = () => {
+        if (!duration) return;
+        clearTimeout(toast._timer);
+        startedAt = Date.now();
+        toast._timer = window.setTimeout(() => dismissToast(toast), remaining);
+        toast.classList.remove("is-paused");
+    };
+    const pause = () => {
+        if (!duration || toast.dataset.leaving) return;
+        clearTimeout(toast._timer);
+        remaining = Math.max(remaining - (Date.now() - startedAt), 600);
+        toast.classList.add("is-paused");
+    };
+    toast._restart = () => {
+        remaining = duration;
+        const bar = toast.querySelector(".toast__bar");
+        bar.style.animation = "none";
+        void bar.offsetWidth;
+        bar.style.animation = "";
+        start();
+    };
+    toast.addEventListener("mouseenter", pause);
+    toast.addEventListener("mouseleave", start);
+    toast.addEventListener("focusin", pause);
+    toast.addEventListener("focusout", start);
+    toast.querySelector(".toast__close").addEventListener("click", () => dismissToast(toast));
+
+    // Swipe sideways to dismiss on touch screens.
+    let touchX = null;
+    toast.addEventListener("touchstart", (event) => {
+        touchX = event.touches[0].clientX;
+        toast.classList.add("is-dragging");
+        pause();
+    }, { passive: true });
+    toast.addEventListener("touchmove", (event) => {
+        if (touchX === null) return;
+        const dx = event.touches[0].clientX - touchX;
+        toast.style.transform = `translateX(${dx}px)`;
+        toast.style.opacity = String(Math.max(0.2, 1 - Math.abs(dx) / 260));
+    }, { passive: true });
+    const endTouch = (event) => {
+        if (touchX === null) return;
+        const dx = (event.changedTouches?.[0]?.clientX ?? touchX) - touchX;
+        touchX = null;
+        toast.classList.remove("is-dragging");
+        if (Math.abs(dx) > 70) {
+            toast.style.transform = `translateX(${dx > 0 ? 120 : -120}%)`;
+            toast.style.opacity = "0";
+            dismissToast(toast);
+        } else {
+            toast.style.transform = "";
+            toast.style.opacity = "";
+            start();
+        }
+    };
+    toast.addEventListener("touchend", endTouch);
+    toast.addEventListener("touchcancel", endTouch);
+
+    region.appendChild(toast);
+    while (region.children.length > TOAST_MAX_VISIBLE) dismissToast(region.firstElementChild);
+    window.requestAnimationFrame(() => toast.classList.add("is-visible"));
+    start();
+    return toast;
+}
+
+// Shows a toast for something that happens right before a page reload
+// (log out, lock page, expired session). It appears after the reload.
+function queueToast(type, message) {
+    try { sessionStorage.setItem(TOAST_PENDING_KEY, JSON.stringify({ type, message })); } catch (error) { /* optional */ }
+}
+
+function flushQueuedToast() {
+    try {
+        const raw = sessionStorage.getItem(TOAST_PENDING_KEY);
+        if (!raw) return;
+        sessionStorage.removeItem(TOAST_PENDING_KEY);
+        const { type, message } = JSON.parse(raw);
+        showToast(type, message);
+    } catch (error) { /* ignore */ }
+}
+
+// Inline message (kept as before) + a toast for success / error / warning results.
+function notify(element, message, type = "", options) {
+    setMessage(element, message, type);
+    if (type === "success" || type === "error" || type === "warning") showToast(type, message, options);
+}
+
+window.addEventListener("offline", () => showToast("warning", "You are offline. Changes can't be saved until you reconnect.", { duration: 7000 }));
+window.addEventListener("online", () => showToast("success", "You're back online."));
 
 // ======================================================
 // UI Helpers
@@ -199,6 +368,7 @@ function enableSessionLockButtons() {
     document.querySelectorAll("[data-lock-session]").forEach((button) => {
         button.addEventListener("click", () => {
             clearAuthToken();
+            queueToast("info", "Page locked. Enter the password to continue.");
             window.location.reload();
         });
     });
@@ -312,6 +482,7 @@ function protectPage(onAuthorized) {
                 onLogout: () => {
                     clearAuthToken();
                     showLoginOverlay();
+                    showToast("info", "You have been logged out.");
                 },
             });
         } else {
@@ -342,9 +513,11 @@ function protectPage(onAuthorized) {
             sessionStorage.setItem(JWT_STORAGE_KEY, data.access_token);
             passwordInput.value = "";
             showMainContent();
+            showToast("success", "Signed in successfully.");
         } catch (err) {
             clearAuthToken();
             if (error) error.textContent = "That password isn't right. Try again.";
+            showToast("error", "Incorrect password. Please try again.");
             passwordInput.select();
         } finally {
             if (submitButton) submitButton.disabled = false;
@@ -457,7 +630,7 @@ function applyAppConfig() {
         if (form && cfg.registration_open === false) {
             form.querySelectorAll("input, select, button").forEach((el) => el.disabled = true);
             const message = document.getElementById("registrationMessage");
-            if (message) setMessage(message, "Registration is currently closed.", "error");
+            if (message) notify(message, "Registration is currently closed.", "warning");
         }
     }
     if (page === "scanner") {
@@ -1033,14 +1206,14 @@ async function initSettingsPage() {
         const config = await parseJsonResponse(await authFetch("/api/settings", { cache: "no-store" }));
         populateSettingsForm(form, editor, config);
     } catch (error) {
-        setMessage(message, `Could not load settings: ${error.message}`, "error");
+        notify(message, `Could not load settings: ${error.message}`, "error");
         saveButton.disabled = true;
         return;
     }
-    const showFieldNotice = (text, type) => setMessage(message, text, type);
+    const showFieldNotice = (text, type) => notify(message, text, type);
     document.getElementById("addCustomField").addEventListener("click", () => {
         if (customFieldsState.length >= CUSTOM_FIELD_MAX) {
-            setMessage(message, `You can add up to ${CUSTOM_FIELD_MAX} custom fields.`, "warning");
+            notify(message, `You can add up to ${CUSTOM_FIELD_MAX} custom fields.`, "warning");
             return;
         }
         openCustomFieldModal(null, (text) => showFieldNotice(text, "success"));
@@ -1068,13 +1241,14 @@ async function initSettingsPage() {
             const config = await parseJsonResponse(await authFetch("/api/settings", { cache: "no-store" }));
             populateSettingsForm(form, editor, config);
             setMessage(message, "Unsaved changes discarded.", "success");
-        } catch (error) { setMessage(message, `Could not reload settings: ${error.message}`, "error"); }
+            showToast("info", "Unsaved changes discarded.");
+        } catch (error) { notify(message, `Could not reload settings: ${error.message}`, "error"); }
     });
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
         const payload = settingsSnapshot(form, editor);
         const ruleMessage = uniqueRuleMessage(customFieldsState);
-        if (ruleMessage) { setMessage(message, ruleMessage, "error"); return; }
+        if (ruleMessage) { notify(message, ruleMessage, "error"); return; }
         setButtonLoading(saveButton, true, "Saving...");
         saveButton.disabled = true;
         try {
@@ -1082,8 +1256,8 @@ async function initSettingsPage() {
             appConfig = saved;
             applyAppConfig();
             populateSettingsForm(form, editor, saved);
-            setMessage(message, "Settings saved successfully. Your event pages will use the updated configuration.", "success");
-        } catch (error) { setMessage(message, error.message, "error"); }
+            notify(message, "Settings saved successfully. Your event pages will use the updated configuration.", "success");
+        } catch (error) { notify(message, error.message, "error"); }
         finally { setButtonLoading(saveButton, false); saveButton.disabled = false; }
     });
 }
@@ -1144,13 +1318,13 @@ function initRegistrationPage() {
             downloadButton.href = data.qr_code_url;
             downloadButton.download = `${data.token}.png`;
             resultCard.dataset.state = "issued";
-            setMessage(message, "Pass issued. Download the QR or show it at the gate.", "success");
+            notify(message, "Pass issued. Download the QR or show it at the gate.", "success");
             form.reset();
             if (window.matchMedia("(max-width: 960px)").matches) {
                 resultCard.scrollIntoView({ behavior: "smooth", block: "start" });
             }
         } catch (error) {
-            setMessage(message, error.message, "error");
+            notify(message, error.message, "error");
         } finally {
             setButtonLoading(submitButton, false);
         }
@@ -1246,14 +1420,18 @@ function initScannerPage() {
 
             if (result.status === "VALID") {
                 setScanStatus("valid", "Entry allowed", result.message);
+                showToast("success", result.message, { title: "Entry allowed" });
             } else if (result.status === "USED") {
                 setScanStatus("used", "Already used", result.message);
+                showToast("warning", result.message, { title: "Already used" });
             } else {
                 setScanStatus("invalid", "Invalid QR", result.message);
+                showToast("error", result.message, { title: "Invalid QR" });
             }
         } catch (error) {
             playScannerFeedback("INVALID");
             setScanStatus("invalid", "Verification Failed", error.message);
+            showToast("error", error.message, { title: "Verification failed" });
         } finally {
             scannerHint.textContent = `Scanner is active using the ${currentFacingMode === "environment" ? "rear" : "front"} camera.`;
             window.setTimeout(() => {
@@ -1296,10 +1474,12 @@ function initScannerPage() {
             setCameraPill(true, "Camera live");
             scannerHint.textContent = `Scanner is active using the ${currentFacingMode === "environment" ? "rear" : "front"} camera.`;
             setScanStatus("neutral", "Ready to scan", "Hold a guest QR pass in front of the camera.");
+            showToast("info", "Camera is ready. Hold a QR pass in front of it.", { title: "Scanner ready", duration: 2800 });
         } catch (error) {
             setCameraPill(false, "Camera off");
             scannerHint.textContent = "Camera didn't start. Allow camera access in your browser settings, then reload.";
             setScanStatus("invalid", "Scanner unavailable", String(error));
+            showToast("error", "Allow camera access in your browser settings, then reload.", { title: "Camera unavailable" });
             throw error;
         } finally {
             scannerBusy = false;
@@ -1337,6 +1517,7 @@ function initScannerPage() {
                 await startScanner();
             } catch {
                 scannerHint.textContent = "Unable to switch camera on this device.";
+                showToast("warning", "Unable to switch camera on this device.");
             }
         }
     });
@@ -1503,7 +1684,7 @@ function initAdminPage() {
             closeEditEntry();
             await loadGuests("Entry updated successfully.");
         } catch (error) {
-            setMessage(editOverlay.querySelector("#editEntryError"), error.message || "Could not update this entry.", "error");
+            notify(editOverlay.querySelector("#editEntryError"), error.message || "Could not update this entry.", "error");
         } finally {
             saveButton.disabled = false;
             saveButton.textContent = "Save changes";
@@ -1528,10 +1709,11 @@ function initAdminPage() {
             updateAdminStats(guests);
             renderGuests(guests, activeFilter);
             setMessage(message, successMessage || `${guests.length} ${guests.length === 1 ? "guest" : "guests"} registered.`, "success");
+            if (successMessage) showToast("success", successMessage);
         } catch (error) {
             tableBody.innerHTML =
                 '<tr><td colspan="7" class="empty-state">Couldn\'t load the guest list. Check your connection, then tap Refresh.</td></tr>';
-            setMessage(message, error.message, "error");
+            notify(message, error.message, "error");
         } finally {
             refreshButton.disabled = false;
         }
@@ -1577,16 +1759,17 @@ function initAdminPage() {
                 }
 
                 if (!phone) {
-                    setMessage(message, "This guest has no valid phone number to share to. Check the mobile number field.", "error");
+                    notify(message, "This guest has no valid phone number to share to. Check the mobile number field.", "warning");
                     return;
                 }
 
                 const whatsappMessage =
                     `Hello ${guest.name},\n\nYour entry QR code is ready.\n\nPlease show this QR code at the gate for entry.\n\nQR Link:\n${qrUrl}\n\nThank you.`;
                 window.open(`https://wa.me/${phone}?text=${encodeURIComponent(whatsappMessage)}`, "_blank");
+                showToast("info", `Opening WhatsApp for ${guest.name}…`);
             } catch (error) {
                 console.error(error);
-                setMessage(message, "Could not open WhatsApp for this guest.", "error");
+                notify(message, "Could not open WhatsApp for this guest.", "error");
             }
             return;
         }
@@ -1612,8 +1795,8 @@ function initAdminPage() {
         const isResetAction = Boolean(button.dataset.resetEntry);
         const isDeleteAction = Boolean(button.dataset.deleteGuest);
 
-        if (isResetAction && !window.confirm("Undo this check-in? The pass will work again.")) return;
-        if (isDeleteAction && !window.confirm("Are you sure you want to delete this guest?")) return;
+        if (isResetAction && !(await showConfirmDialog({ title: "Undo check-in?", message: "Undo this check-in? The pass will work again.", confirmLabel: "Undo check-in" }))) return;
+        if (isDeleteAction && !(await showConfirmDialog({ title: "Delete guest?", message: "Are you sure you want to delete this guest? This cannot be undone.", confirmLabel: "Delete", danger: true }))) return;
 
         const defaultHtml = button.innerHTML;
         button.disabled = true;
@@ -1627,7 +1810,7 @@ function initAdminPage() {
                 updateGuestState(guestId, { is_used: true, entry_at: data.entry_at });
                 renderGuests(guests, activeFilter);
                 updateAdminStats(guests);
-                setMessage(message, data.message, "success");
+                notify(message, data.message, "success");
                 return;
             }
 
@@ -1639,6 +1822,7 @@ function initAdminPage() {
                 renderGuests(guests, activeFilter);
                 updateAdminStats(guests);
                 setMessage(message, data.message, "success");
+                showToast("info", data.message, { title: "Check-in undone" });
                 return;
             }
 
@@ -1648,11 +1832,11 @@ function initAdminPage() {
             guests = guests.filter((s) => String(s.id) !== String(guestId));
             updateAdminStats(guests);
             renderGuests(guests, activeFilter);
-            setMessage(message, data.message, "success");
+            notify(message, data.message, "success", { title: "Guest deleted" });
         } catch (error) {
             button.disabled = false;
             button.innerHTML = defaultHtml;
-            setMessage(message, error.message, "error");
+            notify(message, error.message, "error");
         }
     });
 
@@ -1666,7 +1850,7 @@ function initAdminPage() {
         });
     });
 
-    refreshButton.addEventListener("click", () => loadGuests());
+    refreshButton.addEventListener("click", () => loadGuests("Guest list refreshed."));
 
     const importJsonButton = document.getElementById("importJsonButton");
     const importJsonInput = document.getElementById("importJsonInput");
@@ -1679,7 +1863,7 @@ function initAdminPage() {
         importJsonInput.value = "";
 
         if (!file.name.toLowerCase().endsWith(".json")) {
-            setMessage(message, "Please select a .json backup file.", "error");
+            notify(message, "Please select a .json backup file.", "warning");
             return;
         }
 
@@ -1689,17 +1873,22 @@ function initAdminPage() {
         const selectedAction = String(choice || "").trim().toLowerCase();
         if (selectedAction === "c" || !selectedAction) {
             setMessage(message, "JSON import cancelled. No data was changed.");
+            showToast("info", "JSON import cancelled. No data was changed.");
             return;
         }
         const mode = selectedAction === "a" ? "add" : selectedAction === "r" ? "replace" : "";
         if (!mode) {
-            setMessage(message, "Invalid choice. Type A to Add, R to Replace, or C to cancel. No data was changed.", "error");
+            notify(message, "Invalid choice. Type A to Add, R to Replace, or C to cancel. No data was changed.", "warning");
             return;
         }
-        if (mode === "replace" && !window.confirm(
-            "This will permanently replace all current entry records and restore app settings from this JSON backup. Continue?"
-        )) {
+        if (mode === "replace" && !(await showConfirmDialog({
+            title: "Replace all data?",
+            message: "This will permanently replace all current entry records and restore app settings from this JSON backup. Continue?",
+            confirmLabel: "Replace",
+            danger: true
+        }))) {
             setMessage(message, "JSON replacement cancelled. No data was changed.");
+            showToast("info", "JSON replacement cancelled. No data was changed.");
             return;
         }
 
@@ -1715,10 +1904,10 @@ function initAdminPage() {
             const response = await authFetch("/import-json", { method: "POST", body: formData });
             const data = await parseJsonResponse(response);
             const summary = `${data.message || "Import completed."} Imported ${data.imported} record(s); skipped ${data.skipped}.`;
-            setMessage(message, summary, "success");
+            notify(message, summary, "success", { title: "Import complete" });
             await loadGuests();
         } catch (error) {
-            setMessage(message, error.message || "JSON import failed. No data was changed.", "error");
+            notify(message, error.message || "JSON import failed. No data was changed.", "error");
         } finally {
             importJsonButton.disabled = false;
             importJsonButton.textContent = "Import JSON";
@@ -1745,9 +1934,9 @@ function initAdminPage() {
             link.click();
             link.remove();
             window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
-            setMessage(message, "Complete JSON backup exported, including entry records and app settings.", "success");
+            notify(message, "Complete JSON backup exported, including entry records and app settings.", "success", { title: "Backup exported" });
         } catch (error) {
-            setMessage(message, error.message || "JSON backup failed.", "error");
+            notify(message, error.message || "JSON backup failed.", "error");
         } finally {
             downloadJsonButton.disabled = false;
             downloadJsonButton.textContent = "Export JSON";
@@ -1764,6 +1953,7 @@ function initAdminPage() {
 
 document.addEventListener("DOMContentLoaded", async () => {
     enableSessionLockButtons();
+    flushQueuedToast();
     await loadPublicConfig();
 
     if (page === "registration") {

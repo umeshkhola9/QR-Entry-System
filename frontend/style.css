@@ -476,3 +476,51 @@ tbody tr:hover:has(.empty-state){background:transparent}
   .cf-actions .btn{padding:0 10px;white-space:normal}
   .custom-field-row.custom-field-row--compact{padding:10px 12px}
 }
+
+/* ==========================================================================
+   Toast notifications
+   Desktop/tablet: top-right card. Phones: full-width card under the header.
+   Colours come from the same tokens as the rest of the app (light + dark).
+   ========================================================================== */
+.toast-region{position:fixed;z-index:2000;top:calc(var(--toast-top,76px) + env(safe-area-inset-top,0px));right:max(20px,env(safe-area-inset-right,0px));width:min(390px,calc(100vw - 24px));display:flex;flex-direction:column;gap:10px;pointer-events:none}
+.toast{--t:var(--brand);--t-bg:var(--brand-tint);position:relative;overflow:hidden;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:12px;padding:13px 10px 15px 13px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--t);border-radius:var(--r-md);box-shadow:var(--shadow-pop),0 2px 6px rgba(16,32,56,.08);pointer-events:auto;touch-action:pan-y;opacity:0;transform:translateX(24px) scale(.97);transition:opacity .25s ease,transform .25s cubic-bezier(.2,.8,.2,1)}
+.toast.is-visible{opacity:1;transform:none}
+.toast.is-leaving{opacity:0;transform:translateX(30px) scale(.97);transition-duration:.2s}
+.toast.is-dragging{transition:none}
+.toast--success{--t:var(--ok-solid);--t-bg:var(--ok-bg)}
+.toast--error{--t:var(--bad-solid);--t-bg:var(--bad-bg)}
+.toast--warning{--t:var(--warn-solid);--t-bg:var(--warn-bg)}
+.toast--info{--t:var(--brand);--t-bg:var(--brand-tint)}
+.toast__icon{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--t-bg);color:var(--t)}
+.toast--warning .toast__icon{color:var(--warn)}
+html[data-theme="dark"] .toast--success .toast__icon{color:var(--ok)}
+html[data-theme="dark"] .toast--error .toast__icon{color:var(--bad)}
+.toast__icon svg,.toast__close svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.toast__body{min-width:0;padding-top:1px}
+.toast__title{display:block;font-family:var(--display);font-size:.95rem;font-weight:700;line-height:1.25}
+.toast__text{margin-top:2px;font-size:.9rem;line-height:1.4;color:var(--ink-2);overflow-wrap:anywhere}
+.toast__close{display:grid;place-items:center;width:44px;height:44px;margin:-8px -2px -8px 0;border:0;border-radius:var(--r-sm);background:transparent;color:var(--ink-2);cursor:pointer}
+.toast__close svg{width:17px;height:17px}
+.toast__close:hover{background:var(--surface-2);color:var(--ink)}
+.toast__bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--t);opacity:.55;transform-origin:left;animation:toast-bar var(--toast-duration,4s) linear forwards}
+.toast.is-paused .toast__bar{animation-play-state:paused}
+.toast.is-bump{animation:toast-bump .3s ease}
+@keyframes toast-bar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@keyframes toast-bump{50%{transform:scale(1.03)}}
+
+@media (max-width:720px){
+  .toast-region{--toast-top:72px;left:12px;right:12px;width:auto}
+  .toast{transform:translateY(-16px) scale(.98)}
+  .toast.is-leaving{transform:translateY(-16px) scale(.98)}
+}
+@media (max-width:360px){
+  .toast{gap:10px;padding:11px 6px 13px 11px}
+  .toast__icon{width:30px;height:30px}
+}
+@media (min-width:1600px){.toast-region{width:430px}.toast__text{font-size:.95rem}}
+@media (prefers-reduced-motion:reduce){
+  .toast,.toast.is-leaving{transition:opacity .15s;transform:none}
+  .toast__bar{animation-duration:var(--toast-duration,4s)}
+  .toast.is-bump{animation:none}
+}
+@media print{.toast-region{display:none}}
