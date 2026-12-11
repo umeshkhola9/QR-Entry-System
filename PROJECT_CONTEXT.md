@@ -108,7 +108,7 @@ Singleton row `id=1`; `config` (JSON, NOT NULL) holds the settings object.
 `Base.metadata.create_all` creates missing tables at import of `main.py`. There is no migration tool or in-place schema patching: a schema change must be applied manually (or the table recreated).
 
 ### Settings object (`app_settings.config`)
-Keys (all defined in `DEFAULT_SETTINGS`): `event_name`, `organization_name`, `event_date`, `event_location`, `event_description`, `logo_url`, `brand_color`, `theme` (`system|light|dark`), `registration_open`, `scanner_sound`, `scanner_vibration`, `custom_fields` (list), `search_field` (computed). `get_settings` returns only these keys (unknown keys stored in old rows are dropped on read).
+Keys (all defined in `DEFAULT_SETTINGS`): `event_name`, `organization_name`, `event_date`, `event_location`, `event_description`, `logo_url`, `brand_color`, `theme` (`system|light|dark`), `registration_open`, `scanner_sound`, `scanner_vibration`, `scanner_guest_popup` (bool, default false), `custom_fields` (list), `search_field` (computed). `get_settings` returns only these keys (unknown keys stored in old rows are dropped on read).
 
 ### Custom field object (validated in `clean_settings`)
 - `key`: first letter forced uppercase; regex `[A-Z][A-Za-z0-9_]{0,39}`; not `name` / `extra_data` (case-insensitive); unique case-insensitively.
@@ -170,13 +170,13 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | GET `/register` | Public | `serve_registration` | – | `register.html` | |
 | GET `/scanner`, `/admin`, `/settings` | Public* | `serve_scanner`, `serve_admin`, `serve_settings` | – | HTML pages | *HTML is public; their data calls need a JWT |
 | GET/HEAD `/health` | Public | `health_check` | – | `{"status":"ok"}` | uptime checks |
-| GET `/public-config` | Public | `public_config` | – | `event_name, organization_name, event_date, event_location, event_description, logo_url, brand_color, theme, registration_open, scanner_sound, scanner_vibration, custom_fields, search_field` | |
+| GET `/public-config` | Public | `public_config` | – | `event_name, organization_name, event_date, event_location, event_description, logo_url, brand_color, theme, registration_open, scanner_sound, scanner_vibration, scanner_guest_popup, custom_fields, search_field` | |
 | GET `/api/settings` | Admin | `read_settings` | – | full settings object | |
 | PUT `/api/settings` | Admin | `update_settings` | JSON object (unknown keys ignored) | cleaned settings, saved to `app_settings` id=1 | 400 from `clean_settings` |
 | POST `/login` | Public | `login` | `{password}` | `{access_token, token_type:"bearer"}` | 401 wrong password; 429 too many failures; 500 if env missing |
 | GET `/qr/{token}` | Public | `get_qr` | path token | PNG (`Cache-Control: private, no-store`) | 404 if token fails `is_valid_token`; does **not** check the DB |
 | POST `/register` | Public | `register_guest` → `_register_guest` | `{name, extra_data:{}}` | 201 `{message, token, qr_code_url:"/qr/<token>"}` | 403 closed; 400 validation/duplicate; 429 rate limit |
-| POST `/verify` | Admin | `verify_qr` | `{token}` (1–20 chars) | `{status: VALID\|INVALID\|USED, message, cooldown_seconds}` (HTTP 200 for all; 429 during the scan gap) | atomic `UPDATE … WHERE token=? AND is_used=false`, sets `entry_at` |
+| POST `/verify` | Admin | `verify_qr` | `{token}` (1–20 chars) | `{status: VALID\|INVALID\|USED, message, cooldown_seconds, guest}` (`guest` = `{name, extra_data}` only on VALID and only when `scanner_guest_popup` is on, otherwise null; HTTP 200 for all; 429 during the scan gap) | atomic `UPDATE … WHERE token=? AND is_used=false`, sets `entry_at` |
 | POST `/manual-entry/{guest_id}` | Admin | `manual_entry` | – | `{status: VALID\|USED, message, entry_at}` | 404 |
 | POST `/reset-entry/{guest_id}` | Admin | `reset_entry` | – | `{message, entry_at:null}` | 404 |
 | GET `/guests` | Admin | `get_guests` | – | list of guests, newest first (includes `token`, `extra_data`) | no pagination |
@@ -195,7 +195,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 - **ADD:** skips tokens already in the DB, drops `id`, keeps current settings.
 - **REPLACE:** deletes all guests, inserts file records (with their `id`s), overwrites settings if present.
 
-**Pydantic models** (`schemas.py`): `LoginRequest{password}`, `LoginResponse{access_token,token_type}`, `RegisterGuestRequest{name(1–120),extra_data}`, `RegisterGuestResponse{message,token,qr_code_url}`, `VerifyQRRequest{token(1–20)}`, `VerifyQRResponse{status,message,cooldown_seconds}`, `EntryActionResponse{status,message,entry_at}`, `ResetEntryResponse{message,entry_at}`, `GuestResponse{id,name,token,is_used,created_at,entry_at,extra_data}`. Extra request fields are ignored.
+**Pydantic models** (`schemas.py`): `LoginRequest{password}`, `LoginResponse{access_token,token_type}`, `RegisterGuestRequest{name(1–120),extra_data}`, `RegisterGuestResponse{message,token,qr_code_url}`, `VerifyQRRequest{token(1–20)}`, `VerifyQRResponse{status,message,cooldown_seconds,guest?}`, `EntryActionResponse{status,message,entry_at}`, `ResetEntryResponse{message,entry_at}`, `GuestResponse{id,name,token,is_used,created_at,entry_at,extra_data}`. Extra request fields are ignored.
 
 ---
 
@@ -247,6 +247,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `getToastRegion`, `dismissToast(toast)` | creates / returns the fixed `#toastRegion` container; animated removal |
 | `notify(element, message, type, options)` | `setMessage` plus a toast when `type` is `success`, `error` or `warning` (other types set the inline message only) |
 | `queueToast(type, message)`, `flushQueuedToast()` | store one toast in `sessionStorage.pendingToast` before a reload (lock page, expired session); shown on the next `DOMContentLoaded` |
+| `showGuestPopup(guest)`, `closeGuestPopup` | scanner guest details modal (name + custom fields, cross close button bottom middle, Esc also closes); opened by `verifyToken` when `/verify` returns `guest` |
 | `playToneSequence`, `vibratePattern`, `playScannerFeedback(status)` | scan sound / vibration per VALID / USED / other, honouring `scanner_sound` / `scanner_vibration` |
 | `enableSessionLockButtons` | `[data-lock-session]` buttons clear the token, queue an info toast and reload |
 | `showSessionContinueModal` | Continue / Log out after a refresh |
@@ -312,6 +313,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | Theme light / dark / system | `clean_settings` (`theme`) | `applyTheme`, `loadTheme`, `listenForSystemTheme`, `style.css` `html[data-theme="dark"]` |
 | Open / close registration | `registration_open`, `_register_guest` (403) | `applyAppConfig` (disables the form) |
 | Scanner sound / vibration | `scanner_sound`, `scanner_vibration` settings | `playScannerFeedback` |
+| Guest details popup | `scanner_guest_popup` setting (server adds `guest` to the VALID `/verify` response) | `showGuestPopup` |
 | Security headers / body limit / CORS | `security_middleware`, CORS block in `main.py` | – |
 | Static pages and 404 | page routes, `custom_404_handler`, `/static` mount | `404.html`, `index.html` |
 | Schema evolution | `models.py` | – |
@@ -325,7 +327,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 - **register.html:** `#registrationForm` (input `name="name"`, placeholder "Enter Your Name"), `#registrationSubmit`, `#registrationMessage`, `#registrationResult` (`data-state` empty/issued), `#qrImage`, `#ticketName`, `#resultToken`, `#downloadQrButton`.
 - **scanner.html:** `#cameraPill`, `#switchCameraButton`, `#scannerViewport`, `#scannerHint`, `#scanStatus`, `#scanTitle`, `#scanMessage`, `.scanner-panel`.
 - **admin.html:** `#importJsonInput`, `#importJsonButton`, `#downloadJsonButton`, `#refreshGuests`, `#statTotal`, `#statUsed`, `#statRemaining`, `#statPercent`, `#statProgress`, `#searchRoll`, `.filter-chip[data-filter]`, `#adminMessage`, `#guestsTableHead`, `#guestsTableBody`. The Edit modal (`#editEntryOverlay` etc.) is created by JS.
-- **settings.html:** `#settingsForm` (controls named `event_name, organization_name, event_date, event_location, event_description, logo_url, theme, brand_color, registration_open, scanner_sound, scanner_vibration`), `#customFieldsEditor` (list of label + Edit + Remove rows), `#addCustomField`, `#customFieldCount`, `#discardSettingsButton`, `#saveSettingsButton`, `#settingsMessage`, `#settingsDirtyLabel`, `#saveBarTitle`, `#saveBarHint`, `#brandColorValue`, `#summaryEventName`, `#summaryEventMeta`, `#summaryRegistration`, `#summaryFields`, `#summarySound`, `#summaryVibration`.
+- **settings.html:** `#settingsForm` (controls named `event_name, organization_name, event_date, event_location, event_description, logo_url, theme, brand_color, registration_open, scanner_sound, scanner_vibration, scanner_guest_popup`), `#customFieldsEditor` (list of label + Edit + Remove rows), `#addCustomField`, `#customFieldCount`, `#discardSettingsButton`, `#saveSettingsButton`, `#settingsMessage`, `#settingsDirtyLabel`, `#saveBarTitle`, `#saveBarHint`, `#brandColorValue`, `#summaryEventName`, `#summaryEventMeta`, `#summaryRegistration`, `#summaryFields`, `#summarySound`, `#summaryVibration`, `#summaryGuestPopup`.
 
 ---
 

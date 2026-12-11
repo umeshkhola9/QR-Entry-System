@@ -6,7 +6,7 @@ A **FastAPI + PostgreSQL/SQLite** web application for managing guest registratio
 
 - **Guest Registration** — Simple form with a name plus any custom fields you configure; instantly generates a unique single-use QR pass.
 - **Secure Token-Based QR Codes** — Each pass is tied to a randomly generated token (not personal data), created with the `qrcode` library.
-- **Live Gate Scanner** — Camera-based QR scanner (`html5-qrcode`) with camera switching, sound, and vibration feedback for VALID / USED / INVALID scans.
+- **Live Gate Scanner** — Camera-based QR scanner (`html5-qrcode`) with camera switching, sound, and vibration feedback for VALID / USED / INVALID scans, plus an optional guest details popup for valid scans.
 - **One-Time Entry Verification** — Each QR code can only be used once; duplicate scans are automatically rejected.
 - **Gap Between Scans** — The server refuses another scan from the same login for 3 seconds (configurable with `SCAN_COOLDOWN_SECONDS`) and the scanner shows a countdown.
 - **Admin Dashboard** — View live stats (total, used, remaining), search by your chosen unique field, filter by status, manually mark/reset entries, and delete records.
@@ -196,6 +196,7 @@ Settings include:
 - Registration open/closed switch.
 - Additional custom registration fields (text, email, phone, number, or dropdown), including required fields.
 - QR scanner sound and vibration feedback toggles.
+- Guest details popup toggle: when ON, a valid scan opens a popup with the guest's details and a cross close button at the bottom middle; when OFF the scanner works normally.
 
 ### How to use
 1. Start the application as usual and sign in with the staff/admin password.
