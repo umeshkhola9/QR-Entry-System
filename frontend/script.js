@@ -1352,11 +1352,8 @@ let adminSearchField = "";
 let adminFieldLabels = {};
 let adminFields = [];
 function studentFieldValue(student, key) {
-    if (key === "name" || key === "roll_no" || key === "course" || key === "contact") {
-        const extra = (student.extra_data || {})[key];
-        return extra !== undefined && extra !== null && extra !== "" ? extra : student[key];
-    }
     const extra = (student.extra_data || {})[key];
+    if (key === "name") return extra !== undefined && extra !== null && extra !== "" ? extra : student.name;
     return extra !== undefined && extra !== null ? extra : "";
 }
 function renderStudents(students, activeFilter) {
@@ -1554,8 +1551,7 @@ function initAdminPage() {
                 const student = JSON.parse(shareButton.dataset.shareStudent);
                 const qrUrl = window.location.origin + buildStudentQrUrl(student);
 
-                // Phone numbers may be stored in the built-in contact column or in a
-                // custom registration field (for example, "mobile_number").
+                // The phone number lives in a custom registration field (for example, "Mobile").
                 const extraData = student.extra_data && typeof student.extra_data === "object"
                     ? student.extra_data
                     : {};
@@ -1564,7 +1560,6 @@ function initAdminPage() {
                     return field.type === "tel" || /mobile|phone|contact|whatsapp|telephone/.test(identity);
                 });
                 const phoneCandidates = [
-                    student.contact,
                     ...(phoneField ? [extraData[phoneField.key]] : []),
                     ...Object.entries(extraData)
                         .filter(([key]) => /mobile|phone|contact|whatsapp|telephone/i.test(key))
