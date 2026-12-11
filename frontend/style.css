@@ -199,7 +199,7 @@ input[type="search"]::-webkit-search-cancel-button{cursor:pointer}
 .bar-track{height:10px;border-radius:99px;background:var(--surface-2);border:1px solid var(--line);overflow:hidden}
 .bar-fill{height:100%;width:0;background:var(--ok-solid);border-radius:99px;transition:width .5s cubic-bezier(.2,.8,.3,1)}
 .toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:24px 0 8px}
-#searchRoll{flex:1 1 240px;max-width:380px;padding-left:42px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%2389a0b6' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:14px center}
+#guestSearch{flex:1 1 240px;max-width:380px;padding-left:42px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%2389a0b6' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:14px center}
 .segmented{display:inline-flex;padding:3px;gap:2px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px}
 .filter-chip{min-height:40px;padding:0 16px;border:0;border-radius:9px;background:transparent;color:var(--ink-2);font-weight:600;font-size:.92rem;cursor:pointer;transition:background .15s,color .15s}
 .filter-chip:hover{color:var(--ink)}
@@ -407,7 +407,7 @@ tbody tr:hover:has(.empty-state){background:transparent}
   .summary-item{padding:16px 14px} .summary-item strong{font-size:2.05rem} .summary-item span{font-size:.8rem}
   .summary-bar{padding:14px 14px 16px}
   .toolbar{margin-top:18px}
-  #searchRoll{max-width:none;flex-basis:100%}
+  #guestSearch{max-width:none;flex-basis:100%}
   .segmented{width:100%} .filter-chip{flex:1;padding:0 6px;font-size:.88rem;white-space:nowrap}
   .table-panel{background:transparent;border:0;border-radius:0;overflow:visible}
   .table-wrap{overflow:visible;max-height:none}

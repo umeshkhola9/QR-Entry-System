@@ -74,8 +74,8 @@ function escapeHtml(value) {
         .replaceAll("'", "&#39;");
 }
 
-function buildStudentQrUrl(student) {
-    return `/qr/${encodeURIComponent(student.token)}`;
+function buildGuestQrUrl(guest) {
+    return `/qr/${encodeURIComponent(guest.token)}`;
 }
 
 function setButtonLoading(button, isLoading, loadingLabel = "Loading...") {
@@ -703,13 +703,13 @@ function openCustomFieldModal(existingKey, onSaved) {
         <h2 id="cfTitle"></h2><p id="cfIntro"></p>
         <form id="cfForm" class="auth-form" novalidate>
             <div class="form-grid field-editor-grid">
-                <label class="field">Field label<input data-prop="label" maxlength="80" placeholder="e.g. Department" autocomplete="off" required></label>
+                <label class="field">Field label<input data-prop="label" maxlength="80" placeholder="e.g. Company" autocomplete="off" required></label>
                 <label class="field">Input type<select data-prop="type"><option value="text">Short text</option><option value="textarea">Long text</option><option value="email">Email</option><option value="tel">Phone</option><option value="number">Number</option><option value="date">Date</option><option value="url">Website URL</option><option value="select">Dropdown</option><option value="checkbox">Checkbox</option></select></label>
                 <label class="field">Layout width<select data-prop="width"><option value="full">Full width</option><option value="half">Half width</option><option value="third">One-third width</option></select></label>
-                <label class="field custom-options">Dropdown options<input data-prop="options" placeholder="IT, Commerce, Arts"><small>Separate options with commas.</small></label>
+                <label class="field custom-options">Dropdown options<input data-prop="options" placeholder="Speaker, Sponsor, Visitor"><small>Separate options with commas.</small></label>
             </div>
             <details class="field-advanced"><summary>More options</summary><div class="form-grid field-editor-grid">
-                <label class="field">Placeholder<input data-prop="placeholder" maxlength="160" placeholder="e.g. Enter department"></label>
+                <label class="field">Placeholder<input data-prop="placeholder" maxlength="160" placeholder="e.g. Enter company name"></label>
                 <label class="field">Help text<input data-prop="help_text" maxlength="250" placeholder="Shown below the field"></label>
                 <label class="field" data-phone-hidden>Minimum length<input data-prop="min_length" type="number" min="0" max="500"></label>
                 <label class="field" data-phone-hidden>Maximum length<input data-prop="max_length" type="number" min="1" max="5000"></label>
@@ -1295,7 +1295,7 @@ function initScannerPage() {
             scannerActive = true;
             setCameraPill(true, "Camera live");
             scannerHint.textContent = `Scanner is active using the ${currentFacingMode === "environment" ? "rear" : "front"} camera.`;
-            setScanStatus("neutral", "Ready to scan", "Hold a student QR pass in front of the camera.");
+            setScanStatus("neutral", "Ready to scan", "Hold a guest QR pass in front of the camera.");
         } catch (error) {
             setCameraPill(false, "Camera off");
             scannerHint.textContent = "Camera didn't start. Allow camera access in your browser settings, then reload.";
@@ -1351,22 +1351,22 @@ function initScannerPage() {
 let adminSearchField = "";
 let adminFieldLabels = {};
 let adminFields = [];
-function studentFieldValue(student, key) {
-    const extra = (student.extra_data || {})[key];
-    if (key === "name") return extra !== undefined && extra !== null && extra !== "" ? extra : student.name;
+function guestFieldValue(guest, key) {
+    const extra = (guest.extra_data || {})[key];
+    if (key === "name") return extra !== undefined && extra !== null && extra !== "" ? extra : guest.name;
     return extra !== undefined && extra !== null ? extra : "";
 }
-function renderStudents(students, activeFilter) {
-    const tableBody = document.getElementById("studentsTableBody");
-    const tableHead = document.getElementById("studentsTableHead");
-    const searchValue = document.getElementById("searchRoll").value.trim().toLowerCase();
+function renderGuests(guests, activeFilter) {
+    const tableBody = document.getElementById("guestsTableBody");
+    const tableHead = document.getElementById("guestsTableHead");
+    const searchValue = document.getElementById("guestSearch").value.trim().toLowerCase();
     // Show configured fields plus every field imported from a JSON backup, even when it
     // has never been configured in Settings. This keeps the table schema dynamic.
-    const importedKeys = [...new Set(students.flatMap(student => Object.keys(student.extra_data || {})))];
+    const importedKeys = [...new Set(guests.flatMap(guest => Object.keys(guest.extra_data || {})))];
     const configuredKeys = new Set(adminFields.map(field => field.key));
     // The built-in Name column already shows common name aliases. All other
-    // imported headers remain visible, including headers such as Department,
-    // Email, Roll Number, or arbitrary user-defined labels.
+    // imported headers remain visible, including headers such as Company,
+    // Email, Phone, or arbitrary user-defined labels.
     const nameAliases = new Set(["name", "full name", "guest name", "participant name", "entry name"]);
     const extraColumns = importedKeys.filter(key => !nameAliases.has(String(key).trim().toLowerCase()) && String(key).trim().toLowerCase() !== "extra_data");
     const columns = [
@@ -1375,29 +1375,29 @@ function renderStudents(students, activeFilter) {
         ...extraColumns.filter(key => !configuredKeys.has(key)).map(key => ({key, label:key}))
     ];
     if (tableHead) tableHead.innerHTML = [...columns.map(col => `<th>${escapeHtml(col.label)}</th>`), "<th>Status</th>", "<th>QR</th>", "<th>Registered</th>", "<th>Entered</th>", "<th>Actions</th>"].join("");
-    const filteredStudents = students.filter(student => {
-        const searchText = String(studentFieldValue(student, adminSearchField) ?? "").toLowerCase();
+    const filteredGuests = guests.filter(guest => {
+        const searchText = String(guestFieldValue(guest, adminSearchField) ?? "").toLowerCase();
         const matchesSearch = !searchValue || searchText.includes(searchValue);
-        const matchesFilter = activeFilter === "all" || (activeFilter === "used" && student.is_used) || (activeFilter === "not-used" && !student.is_used);
+        const matchesFilter = activeFilter === "all" || (activeFilter === "used" && guest.is_used) || (activeFilter === "not-used" && !guest.is_used);
         return matchesSearch && matchesFilter;
     });
     const colSpan = columns.length + 5;
-    if (!filteredStudents.length) {
-        const nothingYet = !students.length;
+    if (!filteredGuests.length) {
+        const nothingYet = !guests.length;
         tableBody.innerHTML = `<tr><td colspan="${colSpan}" class="empty-state">${nothingYet ? "No guests yet. Register the first guest or import a JSON backup." : "No guests match this search or filter."}</td></tr>`;
         return;
     }
-    tableBody.innerHTML = filteredStudents.map(student => {
-        const qrUrl = buildStudentQrUrl(student);
-        const action = student.is_used ? `<button type="button" class="btn btn--sm" data-reset-entry="${student.id}">Undo</button>` : `<button type="button" class="btn btn--sm btn--tint" data-manual-entry="${student.id}">Enter</button>`;
-        const dynamicCells = columns.map(col => `<td data-col="${col.key === "name" ? "name" : "field"}" data-label="${escapeHtml(col.label)}">${escapeHtml(col.type === "tel" ? formatPhoneWithCountryCode(studentFieldValue(student, col.key)) : (studentFieldValue(student, col.key) ?? "")) || "—"}</td>`).join("");
-        return `<tr>${dynamicCells}<td data-col="status"><span class="badge ${student.is_used ? "used" : "not-used"}">${student.is_used ? "Entered" : "Not entered"}</span></td><td data-col="qr"><a class="qr-thumb-link" href="${qrUrl}" target="_blank" rel="noopener"><img class="qr-thumb" src="${qrUrl}" alt="QR code for ${escapeHtml(student.name)}"></a></td><td class="when" data-col="when" data-label="Registered">${escapeHtml(formatDate(student.created_at))}</td><td class="when" data-col="when" data-label="Entered">${escapeHtml(formatDate(student.entry_at))}</td><td data-col="actions"><div class="row-actions">${action}<button type="button" class="btn btn--sm" data-edit-student="${student.id}" title="Edit entry">Edit</button><button type="button" class="btn btn--sm btn--icon" title="Send pass on WhatsApp" aria-label="Send pass to ${escapeHtml(student.name)} on WhatsApp" data-share-student="${escapeHtml(JSON.stringify(student))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4 10 14M21 4l-6.5 17-3.5-7-7-3.5z"/></svg></button><button type="button" class="btn btn--sm btn--icon btn--danger" title="Delete student" aria-label="Delete ${escapeHtml(student.name)}" data-delete-student="${student.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg></button></div></td></tr>`;
+    tableBody.innerHTML = filteredGuests.map(guest => {
+        const qrUrl = buildGuestQrUrl(guest);
+        const action = guest.is_used ? `<button type="button" class="btn btn--sm" data-reset-entry="${guest.id}">Undo</button>` : `<button type="button" class="btn btn--sm btn--tint" data-manual-entry="${guest.id}">Enter</button>`;
+        const dynamicCells = columns.map(col => `<td data-col="${col.key === "name" ? "name" : "field"}" data-label="${escapeHtml(col.label)}">${escapeHtml(col.type === "tel" ? formatPhoneWithCountryCode(guestFieldValue(guest, col.key)) : (guestFieldValue(guest, col.key) ?? "")) || "—"}</td>`).join("");
+        return `<tr>${dynamicCells}<td data-col="status"><span class="badge ${guest.is_used ? "used" : "not-used"}">${guest.is_used ? "Entered" : "Not entered"}</span></td><td data-col="qr"><a class="qr-thumb-link" href="${qrUrl}" target="_blank" rel="noopener"><img class="qr-thumb" src="${qrUrl}" alt="QR code for ${escapeHtml(guest.name)}"></a></td><td class="when" data-col="when" data-label="Registered">${escapeHtml(formatDate(guest.created_at))}</td><td class="when" data-col="when" data-label="Entered">${escapeHtml(formatDate(guest.entry_at))}</td><td data-col="actions"><div class="row-actions">${action}<button type="button" class="btn btn--sm" data-edit-guest="${guest.id}" title="Edit entry">Edit</button><button type="button" class="btn btn--sm btn--icon" title="Send pass on WhatsApp" aria-label="Send pass to ${escapeHtml(guest.name)} on WhatsApp" data-share-guest="${escapeHtml(JSON.stringify(guest))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4 10 14M21 4l-6.5 17-3.5-7-7-3.5z"/></svg></button><button type="button" class="btn btn--sm btn--icon btn--danger" title="Delete guest" aria-label="Delete ${escapeHtml(guest.name)}" data-delete-guest="${guest.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg></button></div></td></tr>`;
     }).join("");
 }
 
-function updateAdminStats(students) {
-    const total = students.length;
-    const used = students.filter((s) => s.is_used).length;
+function updateAdminStats(guests) {
+    const total = guests.length;
+    const used = guests.filter((s) => s.is_used).length;
     const remaining = total - used;
 
     document.getElementById("statTotal").textContent = String(total);
@@ -1417,11 +1417,11 @@ function setActiveFilterButton(activeFilter) {
 
 function initAdminPage() {
     const message = document.getElementById("adminMessage");
-    const searchRoll = document.getElementById("searchRoll");
-    const refreshButton = document.getElementById("refreshStudents");
-    const tableBody = document.getElementById("studentsTableBody");
+    const guestSearch = document.getElementById("guestSearch");
+    const refreshButton = document.getElementById("refreshGuests");
+    const tableBody = document.getElementById("guestsTableBody");
     const filterButtons = document.querySelectorAll(".filter-chip");
-    let students = [];
+    let guests = [];
     let activeFilter = "all";
 
     // Build the edit form from the configured dynamic fields plus any fields
@@ -1439,11 +1439,11 @@ function initAdminPage() {
     document.body.appendChild(editOverlay);
     const editForm = editOverlay.querySelector("#editEntryForm");
     const editFieldsContainer = editOverlay.querySelector("#editEntryFields");
-    let editingStudentId = null;
+    let editingGuestId = null;
 
-    function openEditEntry(student) {
-        editingStudentId = student.id;
-        const extra = student.extra_data && typeof student.extra_data === "object" ? student.extra_data : {};
+    function openEditEntry(guest) {
+        editingGuestId = guest.id;
+        const extra = guest.extra_data && typeof guest.extra_data === "object" ? guest.extra_data : {};
         const definitions = [...adminFields];
         const defined = new Set(definitions.map(field => String(field.key)));
         Object.keys(extra).forEach(key => {
@@ -1466,7 +1466,7 @@ function initAdminPage() {
             if (supported === "tel") return `<label class="field">${escapeHtml(field.label || key)}${field.required ? " *" : ""}<input id="${escapeHtml(id)}" type="tel" data-edit-key="${escapeHtml(key)}" data-phone-digits value="${escapeHtml(value)}" inputmode="numeric" minlength="10" pattern="[0-9]{10}" title="Enter exactly 10 digits" ${field.required ? "required" : ""}></label>`;
             return `<label class="field">${escapeHtml(field.label || key)}${field.required ? " *" : ""}<input id="${escapeHtml(id)}" type="${supported}" data-edit-key="${escapeHtml(key)}" value="${escapeHtml(value)}" maxlength="${supported === "number" ? "" : Number(field.max_length || 5000)}" ${field.required ? "required" : ""} ${field.min !== undefined && field.min !== null ? `min="${escapeHtml(field.min)}"` : ""} ${field.max !== undefined && field.max !== null ? `max="${escapeHtml(field.max)}"` : ""}></label>`;
         };
-        editFieldsContainer.innerHTML = `<label class="field">Name *<input id="editEntryName" name="name" required maxlength="120" value="${escapeHtml(student.name || "")}"></label>` + definitions.map(makeControl).join("");
+        editFieldsContainer.innerHTML = `<label class="field">Name *<input id="editEntryName" name="name" required maxlength="120" value="${escapeHtml(guest.name || "")}"></label>` + definitions.map(makeControl).join("");
         editFieldsContainer.querySelectorAll("input[data-phone-digits]").forEach((input) => input.addEventListener("input", (event) => limitToPhoneDigits(input, event)));
         setMessage(editOverlay.querySelector("#editEntryError"), "");
         editOverlay.hidden = false;
@@ -1477,16 +1477,16 @@ function initAdminPage() {
     function closeEditEntry() {
         editOverlay.hidden = true;
         editOverlay.style.display = "none";
-        editingStudentId = null;
+        editingGuestId = null;
     }
     editOverlay.querySelector("#cancelEditEntry").addEventListener("click", closeEditEntry);
     editOverlay.addEventListener("click", event => { if (event.target === editOverlay) closeEditEntry(); });
     document.addEventListener("keydown", event => { if (event.key === "Escape" && !editOverlay.hidden) closeEditEntry(); });
     editForm.addEventListener("submit", async event => {
         event.preventDefault();
-        if (editingStudentId === null) return;
+        if (editingGuestId === null) return;
         const saveButton = editOverlay.querySelector("#saveEditEntry");
-        const extraData = { ...(students.find(item => String(item.id) === String(editingStudentId))?.extra_data || {}) };
+        const extraData = { ...(guests.find(item => String(item.id) === String(editingGuestId))?.extra_data || {}) };
         editFieldsContainer.querySelectorAll("[data-edit-key]").forEach(input => {
             extraData[input.dataset.editKey] = input.type === "checkbox" ? input.checked : input.value;
         });
@@ -1494,14 +1494,14 @@ function initAdminPage() {
         saveButton.textContent = "Saving…";
         setMessage(editOverlay.querySelector("#editEntryError"), "Saving changes…");
         try {
-            const response = await authFetch(`/student/${editingStudentId}`, {
+            const response = await authFetch(`/guest/${editingGuestId}`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ name: editFieldsContainer.querySelector("#editEntryName").value, extra_data: extraData })
             });
             await parseJsonResponse(response);
             closeEditEntry();
-            await loadStudents("Entry updated successfully.");
+            await loadGuests("Entry updated successfully.");
         } catch (error) {
             setMessage(editOverlay.querySelector("#editEntryError"), error.message || "Could not update this entry.", "error");
         } finally {
@@ -1510,24 +1510,24 @@ function initAdminPage() {
         }
     });
 
-    async function loadStudents(successMessage = null) {
-        setMessage(message, "Loading students…");
+    async function loadGuests(successMessage = null) {
+        setMessage(message, "Loading guests…");
         refreshButton.disabled = true;
 
         try {
-            const [studentData, publicConfig] = await Promise.all([
-                authFetch("/students", { cache: "no-store" }).then(parseJsonResponse),
+            const [guestData, publicConfig] = await Promise.all([
+                authFetch("/guests", { cache: "no-store" }).then(parseJsonResponse),
                 fetch("/public-config", { cache: "no-store" }).then(parseJsonResponse)
             ]);
-            students = studentData;
+            guests = guestData;
             adminFields = publicConfig.custom_fields || [];
             adminSearchField = publicConfig.search_field || (adminFields.find(f => f.unique)?.key || "name");
             adminFieldLabels = Object.fromEntries(adminFields.map(f=>[f.key,f.label||f.key]));
-            searchRoll.placeholder = `Search by ${adminFieldLabels[adminSearchField] || adminSearchField}`;
-            searchRoll.setAttribute("aria-label", searchRoll.placeholder);
-            updateAdminStats(students);
-            renderStudents(students, activeFilter);
-            setMessage(message, successMessage || `${students.length} ${students.length === 1 ? "guest" : "guests"} registered.`, "success");
+            guestSearch.placeholder = `Search by ${adminFieldLabels[adminSearchField] || adminSearchField}`;
+            guestSearch.setAttribute("aria-label", guestSearch.placeholder);
+            updateAdminStats(guests);
+            renderGuests(guests, activeFilter);
+            setMessage(message, successMessage || `${guests.length} ${guests.length === 1 ? "guest" : "guests"} registered.`, "success");
         } catch (error) {
             tableBody.innerHTML =
                 '<tr><td colspan="7" class="empty-state">Couldn\'t load the guest list. Check your connection, then tap Refresh.</td></tr>';
@@ -1537,23 +1537,23 @@ function initAdminPage() {
         }
     }
 
-    function updateStudentState(studentId, updates) {
-        students = students.map((s) =>
-            String(s.id) !== String(studentId) ? s : { ...s, ...updates }
+    function updateGuestState(guestId, updates) {
+        guests = guests.map((s) =>
+            String(s.id) !== String(guestId) ? s : { ...s, ...updates }
         );
     }
 
     tableBody.addEventListener("click", async (event) => {
-        const shareButton = event.target.closest("button[data-share-student]");
+        const shareButton = event.target.closest("button[data-share-guest]");
 
         if (shareButton) {
             try {
-                const student = JSON.parse(shareButton.dataset.shareStudent);
-                const qrUrl = window.location.origin + buildStudentQrUrl(student);
+                const guest = JSON.parse(shareButton.dataset.shareGuest);
+                const qrUrl = window.location.origin + buildGuestQrUrl(guest);
 
                 // The phone number lives in a custom registration field (for example, "Mobile").
-                const extraData = student.extra_data && typeof student.extra_data === "object"
-                    ? student.extra_data
+                const extraData = guest.extra_data && typeof guest.extra_data === "object"
+                    ? guest.extra_data
                     : {};
                 const phoneField = adminFields.find((field) => {
                     const identity = `${field.key || ""} ${field.label || ""}`.toLowerCase();
@@ -1577,43 +1577,43 @@ function initAdminPage() {
                 }
 
                 if (!phone) {
-                    setMessage(message, "This student has no valid phone number to share to. Check the mobile number field.", "error");
+                    setMessage(message, "This guest has no valid phone number to share to. Check the mobile number field.", "error");
                     return;
                 }
 
                 const whatsappMessage =
-                    `Hello ${student.name},\n\nYour entry QR code is ready.\n\nPlease show this QR code at the gate for entry.\n\nQR Link:\n${qrUrl}\n\nThank you.`;
+                    `Hello ${guest.name},\n\nYour entry QR code is ready.\n\nPlease show this QR code at the gate for entry.\n\nQR Link:\n${qrUrl}\n\nThank you.`;
                 window.open(`https://wa.me/${phone}?text=${encodeURIComponent(whatsappMessage)}`, "_blank");
             } catch (error) {
                 console.error(error);
-                setMessage(message, "Could not open WhatsApp for this student.", "error");
+                setMessage(message, "Could not open WhatsApp for this guest.", "error");
             }
             return;
         }
 
-        const editButton = event.target.closest("button[data-edit-student]");
+        const editButton = event.target.closest("button[data-edit-guest]");
         if (editButton) {
-            const student = students.find(item => String(item.id) === String(editButton.dataset.editStudent));
-            if (student) openEditEntry(student);
+            const guest = guests.find(item => String(item.id) === String(editButton.dataset.editGuest));
+            if (guest) openEditEntry(guest);
             return;
         }
 
         const button = event.target.closest(
-            "button[data-manual-entry], button[data-reset-entry], button[data-delete-student]"
+            "button[data-manual-entry], button[data-reset-entry], button[data-delete-guest]"
         );
 
         if (!button) return;
 
-        const studentId =
+        const guestId =
             button.dataset.manualEntry ||
             button.dataset.resetEntry ||
-            button.dataset.deleteStudent;
+            button.dataset.deleteGuest;
 
         const isResetAction = Boolean(button.dataset.resetEntry);
-        const isDeleteAction = Boolean(button.dataset.deleteStudent);
+        const isDeleteAction = Boolean(button.dataset.deleteGuest);
 
         if (isResetAction && !window.confirm("Undo this check-in? The pass will work again.")) return;
-        if (isDeleteAction && !window.confirm("Are you sure you want to delete this student?")) return;
+        if (isDeleteAction && !window.confirm("Are you sure you want to delete this guest?")) return;
 
         const defaultHtml = button.innerHTML;
         button.disabled = true;
@@ -1622,32 +1622,32 @@ function initAdminPage() {
         try {
             if (button.dataset.manualEntry) {
                 const data = await parseJsonResponse(
-                    await authFetch(`/manual-entry/${studentId}`, { method: "POST" })
+                    await authFetch(`/manual-entry/${guestId}`, { method: "POST" })
                 );
-                updateStudentState(studentId, { is_used: true, entry_at: data.entry_at });
-                renderStudents(students, activeFilter);
-                updateAdminStats(students);
+                updateGuestState(guestId, { is_used: true, entry_at: data.entry_at });
+                renderGuests(guests, activeFilter);
+                updateAdminStats(guests);
                 setMessage(message, data.message, "success");
                 return;
             }
 
             if (button.dataset.resetEntry) {
                 const data = await parseJsonResponse(
-                    await authFetch(`/reset-entry/${studentId}`, { method: "POST" })
+                    await authFetch(`/reset-entry/${guestId}`, { method: "POST" })
                 );
-                updateStudentState(studentId, { is_used: false, entry_at: data.entry_at });
-                renderStudents(students, activeFilter);
-                updateAdminStats(students);
+                updateGuestState(guestId, { is_used: false, entry_at: data.entry_at });
+                renderGuests(guests, activeFilter);
+                updateAdminStats(guests);
                 setMessage(message, data.message, "success");
                 return;
             }
 
             const data = await parseJsonResponse(
-                await authFetch(`/student/${studentId}`, { method: "DELETE" })
+                await authFetch(`/guest/${guestId}`, { method: "DELETE" })
             );
-            students = students.filter((s) => String(s.id) !== String(studentId));
-            updateAdminStats(students);
-            renderStudents(students, activeFilter);
+            guests = guests.filter((s) => String(s.id) !== String(guestId));
+            updateAdminStats(guests);
+            renderGuests(guests, activeFilter);
             setMessage(message, data.message, "success");
         } catch (error) {
             button.disabled = false;
@@ -1656,17 +1656,17 @@ function initAdminPage() {
         }
     });
 
-    searchRoll.addEventListener("input", () => renderStudents(students, activeFilter));
+    guestSearch.addEventListener("input", () => renderGuests(guests, activeFilter));
 
     filterButtons.forEach((button) => {
         button.addEventListener("click", () => {
             activeFilter = button.dataset.filter;
             setActiveFilterButton(activeFilter);
-            renderStudents(students, activeFilter);
+            renderGuests(guests, activeFilter);
         });
     });
 
-    refreshButton.addEventListener("click", () => loadStudents());
+    refreshButton.addEventListener("click", () => loadGuests());
 
     const importJsonButton = document.getElementById("importJsonButton");
     const importJsonInput = document.getElementById("importJsonInput");
@@ -1716,7 +1716,7 @@ function initAdminPage() {
             const data = await parseJsonResponse(response);
             const summary = `${data.message || "Import completed."} Imported ${data.imported} record(s); skipped ${data.skipped}.`;
             setMessage(message, summary, "success");
-            await loadStudents();
+            await loadGuests();
         } catch (error) {
             setMessage(message, error.message || "JSON import failed. No data was changed.", "error");
         } finally {
@@ -1755,7 +1755,7 @@ function initAdminPage() {
     });
 
     setActiveFilterButton(activeFilter);
-    loadStudents();
+    loadGuests();
 }
 
 // ======================================================
