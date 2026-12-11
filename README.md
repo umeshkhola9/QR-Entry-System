@@ -173,7 +173,7 @@ Settings include:
 4. Use **Add custom field** to collect extra participant information. Field keys should start with a lowercase letter and use only lowercase letters, numbers, and underscores (for example, `department`). Dropdown options are comma-separated.
 5. Click **Save settings**. New registrations will use the updated form and settings.
 
-Settings are persisted in the `app_settings` database table. Extra registration values are stored as JSON in each guest's `extra_data` field and included in JSON backups. Existing guest fields and records are retained. The backend enforces the registration-open switch, valid course/category choices, and required custom fields; the UI alone is not relied on for these checks.
+Settings are persisted in the `app_settings` database table. Extra registration values are stored as JSON in each guest's `extra_data` field and included in JSON backups. Existing guest fields and records are retained. The backend enforces the registration-open switch and required custom fields; the UI alone is not relied on for these checks.
 
 The settings API is `GET /api/settings` and `PUT /api/settings` (admin-authenticated). `GET /public-config` exposes only the event settings needed by public-facing pages.
 
@@ -191,7 +191,7 @@ After replacing the project files, restart the FastAPI app and hard-refresh the 
 
 ## Configurable registration fields (Option A update)
 
-The Settings page now supports editing the built-in fields other than **Name** and configuring custom fields. Field options include input type, label, placeholder, help text, layout width, required status, uniqueness, minimum/maximum length, numeric minimum/maximum, and a custom regular-expression pattern. Dropdown options can be configured for custom fields and the Course / category field.
+The Settings page now supports editing the built-in fields other than **Name** and configuring custom fields. Field options include input type, label, placeholder, help text, layout width, required status, uniqueness, minimum/maximum length, numeric minimum/maximum, and a custom regular-expression pattern. Dropdown options can be configured for dropdown custom fields.
 
 Mark a field **Unique / no duplicates** to reject values already used by another registration. Choose **Use for guest search** on one unique field to make it the dashboard's automatic search key. If no search field is explicitly chosen, the first unique field is used. The Name field is intentionally fixed.
 
@@ -202,13 +202,13 @@ The backend validates field values during registration as well as the browser, s
 - **Name is the only built-in registration field.** Add all other fields from Settings → Registration fields.
 - Each configured field can define its label/key, input type, options, required status, unique-value rule, search-field role, placeholder/help text, length/value limits, pattern, and layout width.
 - Mark one field as unique and searchable. The dashboard uses that field for search and creates table columns from the configured fields automatically.
-- Registration values for user-defined fields are stored in `guests.extra_data`. On startup, older databases are migrated automatically: the `students` table is renamed to `guests` and the legacy `roll_no`, `course`, and `contact` columns are dropped. Backups from older releases (with a `students` list) can still be imported.
+- Registration values for user-defined fields are stored in `guests.extra_data`.
 - Back up the database before updating. Test the new field configuration and duplicate rules against a copy of existing registration data before using it at a live event.
 - The Settings categories use a single-open accordion: opening one category closes the others.
 
 ## JSON Backups
 
-Use **Export JSON** on the admin dashboard to download all guest records, attendance history, custom/dynamic field values, and application settings. Use **Import JSON** to restore a backup. ADD mode preserves current settings and skips existing QR tokens; REPLACE mode replaces entry records and restores settings when they are present in the file. Dynamic values are preserved in `extra_data`, including nested JSON values and fields unknown to the current form. Legacy `roll_no`, `course`, and `contact` columns may be blank; only `name` is required for an imported record, and a missing QR token is generated automatically. The importer accepts this app's versioned backup, a `{ "guests": [...] }` JSON object, or a bare JSON array of records. Back up current data before using REPLACE.
+Use **Export JSON** on the admin dashboard to download all guest records, attendance history, custom/dynamic field values, and application settings. Use **Import JSON** to restore a backup. ADD mode preserves current settings and skips existing QR tokens; REPLACE mode replaces entry records and restores settings when they are present in the file. Dynamic values are preserved in `extra_data`, including nested JSON values and fields unknown to the current form. Only `name` is required for an imported record, and a missing QR token is generated automatically. The importer accepts this app's versioned backup, a `{ "guests": [...] }` JSON object, or a bare JSON array of records. Back up current data before using REPLACE.
 
 
 ## Render deployment note (PostgreSQL driver fix)

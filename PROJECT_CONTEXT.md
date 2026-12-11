@@ -88,7 +88,7 @@ Not in the repo: `.env`/`.env.example`, tests, Dockerfile, deployment config, CI
 
 ## 4. Database
 
-Engine is set by `DATABASE_URL`; the code targets **PostgreSQL**. `ensure_database_schema()` also has SQLite branches (SQLite is unverified).
+Engine is set by `DATABASE_URL`; the code targets **PostgreSQL** (SQLite is unverified).
 
 ### Table `guests` (model `Guest`)
 | Column | Type | Notes |
@@ -105,7 +105,7 @@ Engine is set by `DATABASE_URL`; the code targets **PostgreSQL**. `ensure_databa
 Singleton row `id=1`; `config` (JSON, NOT NULL) holds the settings object.
 
 ### Schema management
-At import of `main.py`, `rename_legacy_students_table()` first renames a `students` table from older releases to `guests` (and recreates its `id` / `token` indexes under the new names); then `Base.metadata.create_all` creates missing tables and `ensure_database_schema()` patches in place on every startup: adds `entry_at` / `extra_data` if missing, backfills NULL `extra_data` with `{}`, and drops the legacy `roll_no` / `course` / `contact` columns (and the `ix_students_roll_no` index) from older databases (a failure only logs a warning). There is no migration tool; any other schema change must be added there or applied manually.
+`Base.metadata.create_all` creates missing tables at import of `main.py`. There is no migration tool or in-place schema patching: a schema change must be applied manually (or the table recreated).
 
 ### Settings object (`app_settings.config`)
 Keys (all defined in `DEFAULT_SETTINGS`): `event_name`, `organization_name`, `event_date`, `event_location`, `event_description`, `logo_url`, `brand_color`, `theme` (`system|light|dark`), `registration_open`, `scanner_sound`, `scanner_vibration`, `custom_fields` (list), `search_field` (computed). `get_settings` returns only these keys (unknown keys stored in old rows are dropped on read).
@@ -201,7 +201,6 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | Function / object | File | Purpose | Used by |
 |---|---|---|---|
 | `sanitize_input(value, field_name)` | main.py | strip; reject empty (400) | `_register_guest`, `verify_qr` |
-| `ensure_database_schema()` | main.py | startup schema patch (§4) | module import |
 | `DEFAULT_SETTINGS` | main.py | settings defaults and the set of valid keys | `get_settings`, `clean_settings` |
 | `get_settings(db)` | main.py | load row id=1 (create if missing), merge known keys over defaults | `public_config`, `read_settings`, `_register_guest`, `edit_guest` |
 | `clean_settings(payload)` | main.py | validate/normalise all settings, custom fields, logo URL (local `/path` or http(s)), hex colour, search-field rules | `update_settings` |
@@ -281,7 +280,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 ### 9.2 Coupling rules (change both sides together)
 - **Setting key:** `DEFAULT_SETTINGS` + `clean_settings` (+ the `public_config` key tuple if public) in `main.py`; `settingsSnapshot` / `populateSettingsForm` / the `settings.html` control (`name=` equals the key) in the frontend.
 - **Custom-field property:** `clean_settings`, `_register_guest`, `edit_guest`; `customFieldEditorRow`, `settingsSnapshot`, `renderCustomRegistrationFields`, `openEditEntry`.
-- **Guest output field:** `GuestResponse`, `models.Guest`, `ensure_database_schema`, export/import, `renderGuests`.
+- **Guest output field:** `GuestResponse`, `models.Guest`, export/import, `renderGuests`.
 - **Token format:** `utils.generate_token`, `utils.is_valid_token`, `VerifyQRRequest.max_length`, `Guest.token` length (20).
 
 ### 9.3 Feature → code map
@@ -306,7 +305,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | Scanner sound / vibration | `scanner_sound`, `scanner_vibration` settings | `playScannerFeedback` |
 | Security headers / body limit / CORS | `security_middleware`, CORS block in `main.py` | – |
 | Static pages and 404 | page routes, `custom_404_handler`, `/static` mount | `404.html`, `index.html` |
-| Schema evolution | `ensure_database_schema`, `models.py` | – |
+| Schema evolution | `models.py` | – |
 | Look and feel / responsive | – | `style.css` (tokens, base, app bar, buttons/fields, pattern preset chips in the field editor, lock screen, registration/ticket, scanner, dashboard, settings, home, not-found, responsive `@media`; mobile bottom tab bar ≤720px) |
 | Navigation bar | – | `<nav class="app-nav">` duplicated in the five non-404 pages (edit all five) |
 
@@ -359,15 +358,7 @@ uvicorn backend.main:app --reload
 
 ---
 
-## 12. Legacy compatibility (kept on purpose)
-
-- The old built-in `roll_no` / `course` / `contact` columns no longer exist: they are not in the model, API responses or exports, and `ensure_database_schema` drops them from older databases (values they held are not migrated; use custom fields).
-- The table was called `students` in older releases; it is renamed to `guests` automatically on startup. Import accepts older backups whose list is under `data.students` (or a top-level `students` key) as well as `guests`.
-- Import still accepts backups from older releases: the `roll_no` / `course` / `contact` keys in their records are ignored (listed in `reserved` so they are not copied into `extra_data`).
-
----
-
-## 13. Known limitations
+## 12. Known limitations
 
 | ID | Limitation | Where |
 |---|---|---|
@@ -391,7 +382,7 @@ uvicorn backend.main:app --reload
 
 ---
 
-## 14. Unknowns
+## 13. Unknowns
 
 - Python versions supported; resolved FastAPI / SQLAlchemy / Pydantic versions in use.
 - Whether SQLite works (the code has branches; no evidence of use).
