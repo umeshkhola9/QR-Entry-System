@@ -12,6 +12,7 @@ A **FastAPI + PostgreSQL/SQLite** web application for managing guest registratio
 - **JSON Backup & Restore** — Export all guest records and app settings to a JSON backup, then import it in ADD or REPLACE mode.
 - **Password-Protected Access** — Registration, Scanner, Admin, and Settings pages are locked behind a shared admin password (session-based).
 - **Theme Support** — Light, dark, and system-based themes, adjustable from the Settings page.
+- **Toast Notifications** — Colour- and icon-coded success / error / warning / info toasts for every action (scan results, registration, login, settings, dashboard, import/export, offline/online). Responsive: top-right on desktop and tablet, full width under the header on phones, swipe or tap to dismiss.
 - **Custom 404 Page** — Styled fallback page for unmatched routes.
 - **Health Check Endpoint** — `/health` endpoint for uptime monitoring services.
 
@@ -53,8 +54,8 @@ QR-ENTRY-SYSTEM/
     ├── admin.html            # Staff dashboard (data-page="admin", protected)
     ├── settings.html         # Staff settings (data-page="settings", protected)
     ├── 404.html              # Custom not-found page (data-page="notfound")
-    ├── script.js             # ALL frontend logic
-    ├── style.css             # ALL styling (light/dark via html[data-theme])
+    ├── script.js             # ALL frontend logic (including the toast system)
+    ├── style.css             # ALL styling (light/dark via html[data-theme]; toast styles at the end)
     └── logo.png              # 500×500 RGBA default logo (/static/logo.png)
 ```
 
@@ -86,6 +87,30 @@ All pages except the 404 page require the admin password before content is shown
 | `GET` | `/export-json` | Export all guest records and app settings as a JSON backup (admin, requires JWT) |
 | `POST` | `/import-json` | Import a validated JSON backup in ADD or REPLACE mode (admin, requires JWT) |
 | `GET` | `/health` | Health check endpoint used for uptime monitoring |
+
+## 🔔 Toast Notifications
+
+Toasts give instant feedback for every action. Each type has its own colour, icon, title and display time, and follows the light/dark theme.
+
+| Type | Colour / icon | Shown for | Auto-hide |
+|---|---|---|---|
+| `success` | Green, check | Entry allowed, pass issued, settings saved, signed in, guest deleted, import/export done | 3.8 s |
+| `error` | Red, cross | Invalid QR, failed requests, wrong password, camera unavailable, session expired | 6.5 s |
+| `warning` | Amber, triangle | Already-used pass, registration closed, offline, invalid import choice | 5.5 s |
+| `info` | Brand colour, "i" | Scanner ready, page locked, logged out, import cancelled, check-in undone | 4.2 s |
+
+**Behaviour:** desktop/tablet shows toasts top-right; phones (≤720px) show them full width below the header, safe-area aware. Hover, touch or focus pauses the timer; tap ✕ or swipe sideways to dismiss. A maximum of 4 show at once and identical messages are not duplicated. `prefers-reduced-motion` is respected.
+
+**Using them in new code** (`frontend/script.js`):
+
+```js
+showToast("success", "Saved.");                       // type, message
+showToast("error", err.message, { title: "Upload failed", duration: 8000 });
+notify(messageElement, "Saved.", "success");          // inline message + toast
+queueToast("info", "Page locked.");                   // shown after the next page reload
+```
+
+Styles live at the end of `frontend/style.css` (`.toast-region`, `.toast`, `.toast--success|error|warning|info`).
 
 ## 📝 Notes
 

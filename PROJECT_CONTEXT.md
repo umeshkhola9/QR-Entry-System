@@ -229,17 +229,21 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 ## 8. Frontend function index (`frontend/script.js`)
 
-**Globals:** `customFieldsState` (custom fields currently saved on the server, as shown in Settings), `page` (= `body.dataset.page`), `JWT_STORAGE_KEY="jwt"` (sessionStorage), `appConfig` (public config), `settingsInitialSnapshot` / `settingsIsDirty`, `adminSearchField` / `adminFieldLabels` / `adminFields`, `CAMERA_STATUS_CLASS_MAP`, `THEME_STORAGE_KEY="theme"` (localStorage). localStorage key `entryDeskPublicConfig` caches `/public-config`.
+**Globals:** `customFieldsState` (custom fields currently saved on the server, as shown in Settings), `page` (= `body.dataset.page`), `JWT_STORAGE_KEY="jwt"` (sessionStorage), `appConfig` (public config), `settingsInitialSnapshot` / `settingsIsDirty`, `adminSearchField` / `adminFieldLabels` / `adminFields`, `CAMERA_STATUS_CLASS_MAP`, `THEME_STORAGE_KEY="theme"` (localStorage), `TOAST_ICONS` / `TOAST_TYPES` / `TOAST_MAX_VISIBLE` (4) / `TOAST_PENDING_KEY="pendingToast"` (sessionStorage). localStorage key `entryDeskPublicConfig` caches `/public-config`.
 
 | Function | Purpose |
 |---|---|
 | `getAuthToken`, `clearAuthToken` | sessionStorage JWT access |
 | `decodeJwtPayload`, `isTokenExpired` | client-side expiry check (no signature check) |
 | `wasPageRefreshed` | detects reload → "Welcome back" modal |
-| `authFetch(url, opts)` | adds Bearer; on 401 clears the token and reloads |
+| `authFetch(url, opts)` | adds Bearer; on 401 clears the token, queues an error toast and reloads |
 | `setMessage`, `escapeHtml`, `setButtonLoading`, `parseJsonResponse`, `formatDate`, `buildGuestQrUrl` | UI/format helpers (`parseJsonResponse` throws `Error(detail)`) |
+| `showToast(type, message, {title,duration})` | shows a toast (`success\|error\|warning\|info`; unknown → `info`) in `#toastRegion`. Per-type colour, icon, title and duration (3.8 / 6.5 / 5.5 / 4.2 s). Text is set with `textContent`. Timer pauses on hover / focus / touch; close button and horizontal swipe dismiss; max 4 visible; an identical type+message already on screen is kept and its timer restarted. `role="alert"` for error/warning, `role="status"` otherwise. Returns the element |
+| `getToastRegion`, `dismissToast(toast)` | creates / returns the fixed `#toastRegion` container; animated removal |
+| `notify(element, message, type, options)` | `setMessage` plus a toast when `type` is `success`, `error` or `warning` (other types set the inline message only) |
+| `queueToast(type, message)`, `flushQueuedToast()` | store one toast in `sessionStorage.pendingToast` before a reload (lock page, expired session); shown on the next `DOMContentLoaded` |
 | `playToneSequence`, `vibratePattern`, `playScannerFeedback(status)` | scan sound / vibration per VALID / USED / other, honouring `scanner_sound` / `scanner_vibration` |
-| `enableSessionLockButtons` | `[data-lock-session]` buttons clear the token and reload |
+| `enableSessionLockButtons` | `[data-lock-session]` buttons clear the token, queue an info toast and reload |
 | `showSessionContinueModal` | Continue / Log out after a refresh |
 | `addPasswordToggle` | Show/Hide on the password field |
 | `protectPage(onAuthorized)` | login overlay, token check, POST `/login`, runs page init once authorized |
@@ -252,18 +256,18 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `openCustomFieldModal(key\|null, onSaved)` | Add / Edit popup (label, type, width, options, placeholder, help text, length/value limits, pattern, required / unique / search); validates, asks `showConfirmDialog`, then saves via `persistCustomFields`. When the type is Phone the Minimum length, Maximum length, Custom validation pattern and *Quick Select Patterns* controls are hidden (`data-phone-hidden`) and preset from `PHONE_FIELD_RULES` (10 / 10 / `[0-9]+`), and `readForm` always saves those values for `tel`; switching back to another type restores 0 / 250 / empty. For other types, under the pattern input it renders *Quick Select Patterns* (`PATTERN_PRESETS`, `.pattern-chip` buttons with `aria-pressed`) plus a Clear button: a click copies the preset regex into the pattern input; typing in the input keeps working and the button highlight (`syncPresetState`) shows only while the input equals a preset exactly. Clear empties the input. A saved pattern is loaded into the input when editing and highlights its preset if it matches; `readForm` still reads the input, so presets are saved through the unchanged `pattern` property |
 | `removeCustomField(key, onDone, onError)` | confirm dialog, then removes one field via `persistCustomFields` |
 | `persistCustomFields(mutate)` | GET `/api/settings`, apply `mutate` to the server's `custom_fields`, PUT back the full settings; refreshes `customFieldsState`, `appConfig`, the localStorage cache and the dirty snapshot |
-| `showConfirmDialog({title,message,confirmLabel,danger})` | reusable Confirm / Cancel dialog; resolves true / false |
+| `showConfirmDialog({title,message,confirmLabel,danger})` | reusable Confirm / Cancel dialog; resolves true / false. Used by the custom-field popup and remove, and by the dashboard Undo, Delete and Import-REPLACE confirmations (no `window.confirm` remains) |
 | `buildCustomFieldKey`, `isDuplicateCustomLabel`, `uniqueRuleMessage`, `cloneFields` | key generation from a label, duplicate-label check (also blocks "Name"), unique-field rule message, deep copy |
 | `settingsSnapshot` (custom fields come from `customFieldsState`), `markSettingsDirty`, `updateCustomFieldCount`, `updateSettingsPreview`, `populateSettingsForm` | Settings form state, dirty tracking, live preview |
 | `initSettingsAccordion` | single-open section accordion |
 | `initSettingsPage` | load `/api/settings`; Add / Edit / Remove custom fields through popups (saved immediately after confirmation); discard / save (PUT) for the other settings |
 | `initRegistrationPage` | submit → POST `/register`; shows ticket QR and download link |
 | `setCameraCardStatus`, `setScanStatus` | scanner status UI |
-| `initScannerPage` | html5-qrcode start / switch camera; inner `verifyToken` (POST `/verify`), `startScanner`, `waitForScannerLibrary` |
+| `initScannerPage` | html5-qrcode start / switch camera; inner `verifyToken` (POST `/verify`; also shows a toast: VALID → success, USED → warning, INVALID / failure → error), `startScanner` (ready → info toast, camera failure → error toast), `waitForScannerLibrary` |
 | `guestFieldValue`, `renderGuests`, `updateAdminStats`, `setActiveFilterButton` | dashboard table (dynamic columns) and stats |
 | `initAdminPage` | builds the Edit modal (inner `openEditEntry`, `closeEditEntry`); `loadGuests`, `updateGuestState`; table click handler (WhatsApp share / Edit / Enter / Undo / Delete); import (prompt A/R/C) and export handlers |
 | `getSystemTheme`, `applyTheme`, `loadTheme`, `listenForSystemTheme` | theme resolution via `html[data-theme]` |
-| `DOMContentLoaded` listener | `enableSessionLockButtons()`, `await loadPublicConfig()`, then dispatch by `page` (registration → `initRegistrationPage`; scanner/admin/settings → `protectPage(init…)`; home/notfound → nothing more) |
+| `DOMContentLoaded` listener | `enableSessionLockButtons()`, `flushQueuedToast()`, `await loadPublicConfig()`, then dispatch by `page` (registration → `initRegistrationPage`; scanner/admin/settings → `protectPage(init…)`; home/notfound → nothing more) |
 
 ---
 
@@ -274,7 +278,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 - **Authentication:** `protectPage` → if a valid unexpired `sessionStorage.jwt` exists, show the page (after the "Welcome back" modal if the navigation was a reload); otherwise show the login overlay → `POST /login` → store `access_token` → page init. Staff calls use `authFetch`; a 401 clears the token and reloads. Any failed login response (including 429/500) shows the same "password isn't right" message.
 - **Registration:** `register.html` form (`name` + dynamic custom inputs) → `initRegistrationPage` builds `{name, extra_data}` (checkbox → boolean, others → string) → `POST /register` → `{token, qr_code_url}` → ticket shows `<img src="/qr/<token>">`, the token text and a download link → `GET /qr/{token}`. Typing again after issue resets the ticket.
 - **Scan:** `protectPage(initScannerPage)` → wait for `Html5Qrcode` (CDN) → camera (`environment`, fallback `user`) → decoded text → `verifyToken` (ignores repeats: 1.8 s lock, 1.6 s same-token guard) → `POST /verify` → `VALID|INVALID|USED` → `playScannerFeedback` + `setScanStatus`.
-- **Dashboard:** `loadGuests` fetches `GET /guests` (auth) and `GET /public-config` in parallel → `adminFields`, `adminSearchField` → `renderGuests` builds columns: Name + configured fields (columns of type `tel` display a stored 10-digit number as `+91 <number>` through `formatPhoneWithCountryCode`; stored data, search and the Edit form stay the raw digits) + any extra keys found in the data + Status / QR / Registered / Entered / Actions. Actions: Enter (`/manual-entry/{id}`), Undo (`/reset-entry/{id}`), Edit (`PUT /guest/{id}`), WhatsApp (`https://wa.me/<phone>?text=…` with an absolute `/qr/<token>` link), Delete (`DELETE /guest/{id}`), Export (`GET /export-json`), Import (`window.prompt` A/R/C → `POST /import-json`).
+- **Dashboard:** `loadGuests` fetches `GET /guests` (auth) and `GET /public-config` in parallel → `adminFields`, `adminSearchField` → `renderGuests` builds columns: Name + configured fields (columns of type `tel` display a stored 10-digit number as `+91 <number>` through `formatPhoneWithCountryCode`; stored data, search and the Edit form stay the raw digits) + any extra keys found in the data + Status / QR / Registered / Entered / Actions. Actions (each result shows a toast; Undo and Delete first ask `showConfirmDialog`): Enter (`/manual-entry/{id}`), Undo (`/reset-entry/{id}`), Edit (`PUT /guest/{id}`), WhatsApp (`https://wa.me/<phone>?text=…` with an absolute `/qr/<token>` link), Delete (`DELETE /guest/{id}`), Export (`GET /export-json`), Import (`window.prompt` A/R/C, then `showConfirmDialog` for REPLACE → `POST /import-json`).
 - **Settings:** `initSettingsPage` → `GET /api/settings` → `populateSettingsForm` → edits (dirty tracking, live theme/brand preview) → custom fields are managed separately: Add / Edit open a popup, Save asks for confirmation, Remove asks for confirmation, and each confirmed change is saved at once with `persistCustomFields` (fresh `GET /api/settings`, change applied to that list, `PUT /api/settings` with the other settings exactly as stored, so unsaved edits elsewhere in the form are not saved) → the "Save settings" bar saves the remaining settings with `PUT /api/settings` after a ≥1-unique check → `clean_settings` → response replaces `appConfig` → `applyAppConfig`. Other devices pick the change up on their next `/public-config` fetch.
 
 ### 9.2 Coupling rules (change both sides together)
@@ -306,10 +310,12 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | Security headers / body limit / CORS | `security_middleware`, CORS block in `main.py` | – |
 | Static pages and 404 | page routes, `custom_404_handler`, `/static` mount | `404.html`, `index.html` |
 | Schema evolution | `models.py` | – |
-| Look and feel / responsive | – | `style.css` (tokens, base, app bar, buttons/fields, pattern preset chips in the field editor, lock screen, registration/ticket, scanner, dashboard, settings, home, not-found, responsive `@media`; mobile bottom tab bar ≤720px) |
+| Toast notifications | – | `showToast`, `notify`, `queueToast`, `flushQueuedToast`, `dismissToast`; `style.css` `.toast-region` / `.toast*` block at the end; calls in `protectPage`, `initRegistrationPage`, `initScannerPage`, `initAdminPage`, `initSettingsPage`, `applyAppConfig`, `authFetch`, online/offline listeners |
+| Look and feel / responsive | – | `style.css` (tokens, base, app bar, buttons/fields, pattern preset chips in the field editor, toast notifications, lock screen, registration/ticket, scanner, dashboard, settings, home, not-found, responsive `@media`; mobile bottom tab bar ≤720px) |
 | Navigation bar | – | `<nav class="app-nav">` duplicated in the five non-404 pages (edit all five) |
 
 ### 9.4 DOM IDs that `script.js` looks up
+- **Created by JS on every page:** `#toastRegion` (fixed container for toasts, `z-index:2000`, above all modals).
 - **Protected pages:** `#loginOverlay`, `#authForm`, `#authPassword`, `#authError`, `#mainContent`, `[data-lock-session]`.
 - **register.html:** `#registrationForm` (input `name="name"`, placeholder "Enter Your Name"), `#registrationSubmit`, `#registrationMessage`, `#registrationResult` (`data-state` empty/issued), `#qrImage`, `#ticketName`, `#resultToken`, `#downloadQrButton`.
 - **scanner.html:** `#cameraPill`, `#switchCameraButton`, `#scannerViewport`, `#scannerHint`, `#scanStatus`, `#scanTitle`, `#scanMessage`, `.scanner-panel`.
