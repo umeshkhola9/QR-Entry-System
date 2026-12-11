@@ -236,7 +236,7 @@ The backend validates field values during registration as well as the browser, s
 - Mark one field as unique and searchable. The dashboard uses that field for search and creates table columns from the configured fields automatically.
 - Registration values for user-defined fields are stored in `guests.extra_data`.
 - Back up the database before updating. Test the new field configuration and duplicate rules against a copy of existing registration data before using it at a live event.
-- The Settings categories use a single-open accordion: opening one category closes the others.
+- The Settings categories use a single-open accordion: opening one category closes the others. All categories are closed by default when the page loads.
 
 ## JSON Backups
 

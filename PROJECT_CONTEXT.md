@@ -265,7 +265,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `showConfirmDialog({title,message,confirmLabel,danger})` | reusable Confirm / Cancel dialog; resolves true / false. Used by the custom-field popup and remove, and by the dashboard Undo, Delete and Import-REPLACE confirmations (no `window.confirm` remains) |
 | `buildCustomFieldKey`, `isDuplicateCustomLabel`, `uniqueRuleMessage`, `cloneFields` | key generation from a label, duplicate-label check (also blocks "Name"), unique-field rule message, deep copy |
 | `settingsSnapshot` (custom fields come from `customFieldsState`), `markSettingsDirty`, `updateCustomFieldCount`, `updateSettingsPreview`, `populateSettingsForm` | Settings form state, dirty tracking, live preview |
-| `initSettingsAccordion` | single-open section accordion |
+| `initSettingsAccordion` | single-open section accordion; every section starts collapsed |
 | `initSettingsPage` | load `/api/settings`; Add / Edit / Remove custom fields through popups (saved immediately after confirmation); discard / save (PUT) for the other settings |
 | `initRegistrationPage` | submit → POST `/register`; shows ticket QR and download link |
 | `setCameraCardStatus`, `setScanStatus` | scanner status UI |
