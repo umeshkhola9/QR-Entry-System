@@ -1173,18 +1173,18 @@ function populateSettingsForm(form, editor, config) {
 function initSettingsAccordion() {
     const sections = [...document.querySelectorAll("#settingsForm > .settings-section")];
     if (!sections.length) return;
-    sections.forEach((section, index) => {
+    sections.forEach((section) => {
         const heading = section.querySelector(":scope > .section-heading");
         if (!heading) return;
         const body = [...section.children].filter(node => node !== heading);
         const toggle = document.createElement("button");
         toggle.type = "button"; toggle.className = "settings-accordion-trigger";
-        toggle.setAttribute("aria-expanded", index === 0 ? "true" : "false");
+        toggle.setAttribute("aria-expanded", "false"); // every section starts closed
         toggle.setAttribute("aria-label", `Toggle ${heading.querySelector("h2")?.textContent || "section"}`);
         toggle.innerHTML = '<span class="accordion-chevron" aria-hidden="true"></span>';
         heading.append(toggle); heading.classList.add("accordion-heading");
         body.forEach(node => node.classList.add("settings-accordion-content"));
-        section.classList.toggle("is-collapsed", index !== 0);
+        section.classList.add("is-collapsed");
         heading.addEventListener("click", (event) => { if (!event.target.closest("button")) toggle.click(); });
         toggle.addEventListener("click", () => {
             const shouldOpen = section.classList.contains("is-collapsed");
