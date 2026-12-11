@@ -169,6 +169,34 @@ class AttemptLimiter:
             self._events.pop(key, None)
 
 
+class ScanCooldown:
+    """Allow one scan per key, then refuse that key for `seconds` (per process)."""
+
+    def __init__(self, seconds: int) -> None:
+        self.seconds = max(0, seconds)
+        self._until: Dict[str, float] = {}
+        self._lock = threading.Lock()
+
+    def acquire(self, key: str) -> int:
+        """Start the gap and return 0, or return the seconds still left."""
+        now = time.monotonic()
+        with self._lock:
+            # Drop expired entries so the dictionary stays small.
+            for old in [k for k, until in self._until.items() if until <= now]:
+                del self._until[old]
+            if key in self._until:
+                return int(self._until[key] - now) + 1
+            if self.seconds:
+                self._until[key] = now + self.seconds
+            return 0
+
+    def clear(self, key: str) -> None:
+        with self._lock:
+            self._until.pop(key, None)
+
+
+# Gap between two QR scans from the same login (override with SCAN_COOLDOWN_SECONDS).
+scan_cooldown = ScanCooldown(int(os.getenv("SCAN_COOLDOWN_SECONDS", "3") or "3"))
 # 10 failed logins per 5 minutes per client address.
 login_limiter = AttemptLimiter(limit=10, window_seconds=300)
 # Registrations per client address per minute (override with REGISTER_RATE_LIMIT).

@@ -31,6 +31,7 @@ class VerifyQRRequest(BaseModel):
 class VerifyQRResponse(BaseModel):
     status: Literal["VALID", "INVALID", "USED"]
     message: str
+    cooldown_seconds: int = 0
 
 
 class EntryActionResponse(BaseModel):

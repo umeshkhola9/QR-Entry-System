@@ -20,6 +20,7 @@ from backend.auth import (
     login_limiter,
     register_limiter,
     require_admin,
+    scan_cooldown,
     validate_auth_config,
     verify_admin_password,
 )
@@ -399,9 +400,31 @@ def _register_guest(payload: RegisterGuestRequest, db: Session) -> RegisterGuest
 @app.post("/verify", response_model=VerifyQRResponse)
 def verify_qr(
     payload: VerifyQRRequest,
+    request: Request,
     db: Session = Depends(get_db),
     _admin: str = Depends(require_admin),
 ) -> VerifyQRResponse:
+    # One gap per login, so other gate devices are not blocked.
+    scanner_key = request.headers.get("authorization", "")
+    wait = scan_cooldown.acquire(scanner_key)
+    if wait:
+        # Refused before touching the database: the pass is not marked as used.
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Please wait {wait}s before the next scan.",
+            headers={"Retry-After": str(wait)},
+        )
+
+    try:
+        result = _verify_token(payload, db)
+    except Exception:
+        scan_cooldown.clear(scanner_key)  # a failed check can be retried at once
+        raise
+    result.cooldown_seconds = scan_cooldown.seconds
+    return result
+
+
+def _verify_token(payload: VerifyQRRequest, db: Session) -> VerifyQRResponse:
     token = sanitize_input(payload.token, "Token")
     if not is_valid_token(token):
         return VerifyQRResponse(status="INVALID", message="Invalid QR code.")
