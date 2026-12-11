@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import re
 import threading
@@ -54,24 +55,16 @@ def sanitize_input(value: str, field_name: str) -> str:
     return cleaned
 
 
+LEGACY_STUDENT_COLUMNS = ("roll_no", "course", "contact")
+logger = logging.getLogger(__name__)
+
+
 def ensure_database_schema() -> None:
     inspector = inspect(engine)
     if "students" not in inspector.get_table_names():
         return
     columns = {column["name"] for column in inspector.get_columns("students")}
-    # Older releases created roll_no as a unique index. Uniqueness is now enforced
-    # according to the saved field configuration, so migrate it to a normal index.
-    indexes = inspector.get_indexes("students")
     with engine.begin() as connection:
-        for index in indexes:
-            if index.get("name") == "ix_students_roll_no" and index.get("unique"):
-                connection.exec_driver_sql("DROP INDEX IF EXISTS ix_students_roll_no")
-        refreshed = inspect(connection).get_indexes("students")
-        if not any(index.get("name") == "ix_students_roll_no" for index in refreshed):
-            try:
-                connection.exec_driver_sql("CREATE INDEX ix_students_roll_no ON students (roll_no)")
-            except Exception:
-                pass
         if "entry_at" not in columns:
             column_type = "DATETIME" if engine.dialect.name == "sqlite" else "TIMESTAMP"
             connection.exec_driver_sql(f"ALTER TABLE students ADD COLUMN entry_at {column_type}")
@@ -81,6 +74,18 @@ def ensure_database_schema() -> None:
             connection.exec_driver_sql("UPDATE students SET extra_data = '{}' WHERE extra_data IS NULL")
         else:
             connection.exec_driver_sql("UPDATE students SET extra_data = '{}'::json WHERE extra_data IS NULL")
+    # Older releases had built-in roll_no / course / contact columns (NOT NULL). Registration
+    # values now live only in extra_data, so these columns are removed from existing databases.
+    for column in LEGACY_STUDENT_COLUMNS:
+        if column not in columns:
+            continue
+        try:
+            with engine.begin() as connection:
+                if column == "roll_no":
+                    connection.exec_driver_sql("DROP INDEX IF EXISTS ix_students_roll_no")
+                connection.exec_driver_sql(f"ALTER TABLE students DROP COLUMN {column}")
+        except Exception:
+            logger.warning("Could not drop legacy column students.%s; drop it manually.", column, exc_info=True)
 
 
 (BASE_DIR / "frontend").mkdir(parents=True, exist_ok=True)
@@ -400,8 +405,7 @@ def _register_student(payload: RegisterStudentRequest, db: Session) -> RegisterS
     while db.execute(select(Student).where(Student.token == token)).scalar_one_or_none():
         token = generate_token()
 
-    # roll_no/course/contact are legacy NOT NULL columns, kept empty for new registrations.
-    student = Student(name=name, roll_no="", course="", contact="", token=token, extra_data=extra_data)
+    student = Student(name=name, token=token, extra_data=extra_data)
 
     try:
         db.add(student)
@@ -546,9 +550,6 @@ def export_json_backup(
                 {
                     "id": student.id,
                     "name": student.name,
-                    "roll_no": student.roll_no,
-                    "course": student.course,
-                    "contact": student.contact,
                     "token": student.token,
                     "is_used": student.is_used,
                     "created_at": student.created_at.isoformat() if student.created_at else None,
@@ -618,6 +619,7 @@ async def import_json_backup(
 
     parsed = []
     seen_tokens = set()
+    # roll_no / course / contact appear in backups from older releases; they are ignored.
     reserved = {"id", "name", "roll_no", "course", "contact", "token", "is_used", "created_at", "entry_at", "extra_data"}
 
     def as_text(value: Any, default: str = "") -> str:
@@ -633,17 +635,12 @@ async def import_json_backup(
         if not isinstance(item, dict):
             raise HTTPException(status_code=400, detail=f"Student record {index} must be an object.")
 
-        # Name is the only required built-in field. roll_no/course/contact are
-        # legacy database columns and may intentionally be empty when custom fields
-        # are used. Any additional keys are preserved in extra_data.
+        # Name is the only required built-in field. Any additional keys are preserved in extra_data.
         name = as_text(item.get("name"))
         if not name:
             raise HTTPException(status_code=400, detail=f"Student record {index}: name must be a non-empty string.")
         if len(name) > 120:
             raise HTTPException(status_code=400, detail=f"Student record {index}: name must be 120 characters or fewer.")
-        roll_no = as_text(item.get("roll_no"))[:50]
-        course = as_text(item.get("course"))[:120]
-        contact = as_text(item.get("contact"))[:50]
 
         token = as_text(item.get("token"))
         if not token:
@@ -688,8 +685,7 @@ async def import_json_backup(
             entry_at = None
 
         parsed.append({
-            "id": item.get("id"), "name": name, "roll_no": roll_no,
-            "course": course, "contact": contact, "token": token,
+            "id": item.get("id"), "name": name, "token": token,
             "is_used": is_used, "created_at": created_at,
             "entry_at": entry_at, "extra_data": extra,
         })

@@ -47,9 +47,6 @@ class ResetEntryResponse(BaseModel):
 class StudentResponse(BaseModel):
     id: int
     name: str
-    roll_no: str
-    course: str
-    contact: str
     token: str
     is_used: bool
     created_at: datetime
