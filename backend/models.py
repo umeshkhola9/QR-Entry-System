@@ -5,8 +5,8 @@ from sqlalchemy import Boolean, Column, DateTime, Integer, String, JSON
 from backend.database import Base
 
 
-class Student(Base):
-    __tablename__ = "students"
+class Guest(Base):
+    __tablename__ = "guests"
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(120), nullable=False)

@@ -13,12 +13,12 @@ class LoginResponse(BaseModel):
     token_type: str = "bearer"
 
 
-class RegisterStudentRequest(BaseModel):
+class RegisterGuestRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     extra_data: Dict[str, Any] = Field(default_factory=dict)
 
 
-class RegisterStudentResponse(BaseModel):
+class RegisterGuestResponse(BaseModel):
     message: str
     token: str
     qr_code_url: str
@@ -44,7 +44,7 @@ class ResetEntryResponse(BaseModel):
     entry_at: Optional[datetime] = None
 
 
-class StudentResponse(BaseModel):
+class GuestResponse(BaseModel):
     id: int
     name: str
     token: str

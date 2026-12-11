@@ -25,15 +25,15 @@ from backend.auth import (
     verify_admin_password,
 )
 from backend.database import Base, engine, get_db
-from backend.models import Student, AppSettings
+from backend.models import Guest, AppSettings
 from backend.schemas import (
     EntryActionResponse,
     LoginRequest,
     LoginResponse,
-    RegisterStudentRequest,
-    RegisterStudentResponse,
+    RegisterGuestRequest,
+    RegisterGuestResponse,
     ResetEntryResponse,
-    StudentResponse,
+    GuestResponse,
     VerifyQRRequest,
     VerifyQRResponse,
 )
@@ -55,46 +55,68 @@ def sanitize_input(value: str, field_name: str) -> str:
     return cleaned
 
 
-LEGACY_STUDENT_COLUMNS = ("roll_no", "course", "contact")
+LEGACY_GUEST_COLUMNS = ("roll_no", "course", "contact")
 logger = logging.getLogger(__name__)
+
+
+def rename_legacy_students_table() -> None:
+    """Older releases stored guests in a table called `students`; rename it in place."""
+    tables = inspect(engine).get_table_names()
+    if "students" not in tables or "guests" in tables:
+        return
+    with engine.begin() as connection:
+        connection.exec_driver_sql("ALTER TABLE students RENAME TO guests")
+    # The auto-named indexes keep their old names after a rename; recreate them under the new names.
+    for statement in (
+        "CREATE INDEX IF NOT EXISTS ix_guests_id ON guests (id)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS ix_guests_token ON guests (token)",
+        "DROP INDEX IF EXISTS ix_students_id",
+        "DROP INDEX IF EXISTS ix_students_token",
+    ):
+        try:
+            with engine.begin() as connection:
+                connection.exec_driver_sql(statement)
+        except Exception:
+            logger.warning("Index step failed after renaming students to guests: %s", statement, exc_info=True)
 
 
 def ensure_database_schema() -> None:
     inspector = inspect(engine)
-    if "students" not in inspector.get_table_names():
+    if "guests" not in inspector.get_table_names():
         return
-    columns = {column["name"] for column in inspector.get_columns("students")}
+    columns = {column["name"] for column in inspector.get_columns("guests")}
     with engine.begin() as connection:
         if "entry_at" not in columns:
             column_type = "DATETIME" if engine.dialect.name == "sqlite" else "TIMESTAMP"
-            connection.exec_driver_sql(f"ALTER TABLE students ADD COLUMN entry_at {column_type}")
+            connection.exec_driver_sql(f"ALTER TABLE guests ADD COLUMN entry_at {column_type}")
         if "extra_data" not in columns:
-            connection.exec_driver_sql("ALTER TABLE students ADD COLUMN extra_data JSON")
+            connection.exec_driver_sql("ALTER TABLE guests ADD COLUMN extra_data JSON")
         if engine.dialect.name == "sqlite":
-            connection.exec_driver_sql("UPDATE students SET extra_data = '{}' WHERE extra_data IS NULL")
+            connection.exec_driver_sql("UPDATE guests SET extra_data = '{}' WHERE extra_data IS NULL")
         else:
-            connection.exec_driver_sql("UPDATE students SET extra_data = '{}'::json WHERE extra_data IS NULL")
+            connection.exec_driver_sql("UPDATE guests SET extra_data = '{}'::json WHERE extra_data IS NULL")
     # Older releases had built-in roll_no / course / contact columns (NOT NULL). Registration
     # values now live only in extra_data, so these columns are removed from existing databases.
-    for column in LEGACY_STUDENT_COLUMNS:
+    for column in LEGACY_GUEST_COLUMNS:
         if column not in columns:
             continue
         try:
             with engine.begin() as connection:
                 if column == "roll_no":
                     connection.exec_driver_sql("DROP INDEX IF EXISTS ix_students_roll_no")
-                connection.exec_driver_sql(f"ALTER TABLE students DROP COLUMN {column}")
+                connection.exec_driver_sql(f"ALTER TABLE guests DROP COLUMN {column}")
         except Exception:
-            logger.warning("Could not drop legacy column students.%s; drop it manually.", column, exc_info=True)
+            logger.warning("Could not drop legacy column guests.%s; drop it manually.", column, exc_info=True)
 
 
 (BASE_DIR / "frontend").mkdir(parents=True, exist_ok=True)
+rename_legacy_students_table()
 Base.metadata.create_all(bind=engine)
 ensure_database_schema()
 
 DEFAULT_SETTINGS = {
-    "event_name": "Annual College Fest 2026",
-    "organization_name": "Your College Name",
+    "event_name": "Annual Event 2026",
+    "organization_name": "Your Organization",
     "event_date": "",
     "event_location": "",
     "event_description": "Fill in the details to issue a single-use QR pass for the gate.",
@@ -200,17 +222,17 @@ def clean_settings(payload: dict) -> dict:
     else:
         selected_search = [f for f in safe_fields if f.get("search") and f.get("unique")]
         if len(selected_search) > 1:
-            raise HTTPException(status_code=400, detail="Choose only one unique field for student search.")
+            raise HTTPException(status_code=400, detail="Choose only one unique field for guest search.")
         if not unique_fields:
-            raise HTTPException(status_code=400, detail="Mark at least one custom field as unique so student records can be searched reliably.")
+            raise HTTPException(status_code=400, detail="Mark at least one custom field as unique so guest records can be searched reliably.")
         result["search_field"] = (selected_search[0] if selected_search else unique_fields[0])["key"]
         for field in safe_fields:
             field["search"] = field["key"] == result["search_field"]
     return result
 
 app = FastAPI(
-    title="College Event QR Entry System",
-    description="FastAPI application for QR-based student registration and entry verification.",
+    title="QR Entry System",
+    description="FastAPI application for QR-based guest registration and entry verification.",
     version="1.0.0",
 )
 
@@ -338,8 +360,8 @@ def get_qr(token: str) -> StreamingResponse:
     return StreamingResponse(qr_buffer, media_type="image/png", headers={"Cache-Control": "private, no-store"})
 
 
-@app.post("/register", response_model=RegisterStudentResponse, status_code=status.HTTP_201_CREATED)
-def register_student(payload: RegisterStudentRequest, request: Request, db: Session = Depends(get_db)) -> RegisterStudentResponse:
+@app.post("/register", response_model=RegisterGuestResponse, status_code=status.HTTP_201_CREATED)
+def register_guest(payload: RegisterGuestRequest, request: Request, db: Session = Depends(get_db)) -> RegisterGuestResponse:
     retry_after = register_limiter.hit(client_ip(request))
     if retry_after:
         raise HTTPException(
@@ -350,10 +372,10 @@ def register_student(payload: RegisterStudentRequest, request: Request, db: Sess
     # Serialise the duplicate check and insert so concurrent requests cannot both
     # claim the same unique value.
     with _register_lock:
-        return _register_student(payload, db)
+        return _register_guest(payload, db)
 
 
-def _register_student(payload: RegisterStudentRequest, db: Session) -> RegisterStudentResponse:
+def _register_guest(payload: RegisterGuestRequest, db: Session) -> RegisterGuestResponse:
     settings = get_settings(db)
     if not settings.get("registration_open", True):
         raise HTTPException(status_code=403, detail="Registration is currently closed.")
@@ -363,7 +385,7 @@ def _register_student(payload: RegisterStudentRequest, db: Session) -> RegisterS
     definitions = settings.get("custom_fields", [])
     allowed_keys = {field["key"] for field in definitions}
     extra_data = {key: value for key, value in extra_data.items() if key in allowed_keys}
-    existing_students = db.execute(select(Student)).scalars().all()
+    existing_guests = db.execute(select(Guest)).scalars().all()
     for field in definitions:
         key, label = field["key"], field.get("label", field["key"])
         value = extra_data.get(key, False if field.get("type") == "checkbox" else "")
@@ -371,7 +393,7 @@ def _register_student(payload: RegisterStudentRequest, db: Session) -> RegisterS
         if field.get("required") and (not text_value or (field.get("type") == "checkbox" and value is not True)):
             raise HTTPException(status_code=400, detail=f'{label} is required.')
         if field.get("type") == "checkbox":
-            if field.get("unique") and value is True and any((student.extra_data or {}).get(key) is True for student in existing_students):
+            if field.get("unique") and value is True and any((guest.extra_data or {}).get(key) is True for guest in existing_guests):
                 raise HTTPException(status_code=400, detail=f'{label} must be unique; this value is already registered.')
             if key in extra_data:
                 extra_data[key] = value is True
@@ -396,19 +418,19 @@ def _register_student(payload: RegisterStudentRequest, db: Session) -> RegisterS
             if field.get("min") is not None and number_value < field["min"]: raise HTTPException(status_code=400, detail=f'{label} must be at least {field["min"]}.')
             if field.get("max") is not None and number_value > field["max"]: raise HTTPException(status_code=400, detail=f'{label} must be at most {field["max"]}.')
         if field.get("unique"):
-            if any(str((student.extra_data or {}).get(key, getattr(student, key, ""))).strip().casefold() == text_value.casefold() for student in existing_students):
+            if any(str((guest.extra_data or {}).get(key, getattr(guest, key, ""))).strip().casefold() == text_value.casefold() for guest in existing_guests):
                 raise HTTPException(status_code=400, detail=f'{label} must be unique; this value is already registered.')
         # Store a plain string, never a nested object or list supplied by the client.
         extra_data[key] = text_value
 
     token = generate_token()
-    while db.execute(select(Student).where(Student.token == token)).scalar_one_or_none():
+    while db.execute(select(Guest).where(Guest.token == token)).scalar_one_or_none():
         token = generate_token()
 
-    student = Student(name=name, token=token, extra_data=extra_data)
+    guest = Guest(name=name, token=token, extra_data=extra_data)
 
     try:
-        db.add(student)
+        db.add(guest)
         db.flush()
         db.commit()
     except IntegrityError:
@@ -421,11 +443,11 @@ def _register_student(payload: RegisterStudentRequest, db: Session) -> RegisterS
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to register the student.",
+            detail="Failed to register the guest.",
         ) from exc
 
-    return RegisterStudentResponse(
-        message="Student registered successfully.",
+    return RegisterGuestResponse(
+        message="Guest registered successfully.",
         token=token,
         qr_code_url=f"/qr/{token}",
     )
@@ -443,8 +465,8 @@ def verify_qr(
 
     try:
         result = db.execute(
-            update(Student)
-            .where(Student.token == token, Student.is_used.is_(False))
+            update(Guest)
+            .where(Guest.token == token, Guest.is_used.is_(False))
             .values(is_used=True, entry_at=datetime.now())
         )
 
@@ -452,8 +474,8 @@ def verify_qr(
             db.commit()
             return VerifyQRResponse(status="VALID", message="Entry allowed.")
 
-        student = db.execute(select(Student).where(Student.token == token)).scalar_one_or_none()
-        if student is None:
+        guest = db.execute(select(Guest).where(Guest.token == token)).scalar_one_or_none()
+        if guest is None:
             return VerifyQRResponse(status="INVALID", message="Invalid QR code.")
 
         return VerifyQRResponse(status="USED", message="This QR code has already been used.")
@@ -465,72 +487,72 @@ def verify_qr(
         ) from exc
 
 
-@app.post("/manual-entry/{student_id}", response_model=EntryActionResponse)
+@app.post("/manual-entry/{guest_id}", response_model=EntryActionResponse)
 def manual_entry(
-    student_id: int,
+    guest_id: int,
     db: Session = Depends(get_db),
     _admin: str = Depends(require_admin),
 ) -> EntryActionResponse:
-    student = db.get(Student, student_id)
-    if student is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found.")
+    guest = db.get(Guest, guest_id)
+    if guest is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guest not found.")
 
-    if student.is_used:
+    if guest.is_used:
         return EntryActionResponse(
             status="USED",
-            message="Student is already marked present.",
-            entry_at=student.entry_at,
+            message="Guest is already marked present.",
+            entry_at=guest.entry_at,
         )
 
     try:
-        student.is_used = True
-        student.entry_at = student.entry_at or datetime.now()
+        guest.is_used = True
+        guest.entry_at = guest.entry_at or datetime.now()
         db.commit()
-        db.refresh(student)
+        db.refresh(guest)
     except Exception as exc:
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to mark the student present.",
+            detail="Failed to mark the guest present.",
         ) from exc
 
     return EntryActionResponse(
         status="VALID",
-        message="Student marked present successfully.",
-        entry_at=student.entry_at,
+        message="Guest marked present successfully.",
+        entry_at=guest.entry_at,
     )
 
 
-@app.post("/reset-entry/{student_id}", response_model=ResetEntryResponse)
+@app.post("/reset-entry/{guest_id}", response_model=ResetEntryResponse)
 def reset_entry(
-    student_id: int,
+    guest_id: int,
     db: Session = Depends(get_db),
     _admin: str = Depends(require_admin),
 ) -> ResetEntryResponse:
-    student = db.get(Student, student_id)
-    if student is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found.")
+    guest = db.get(Guest, guest_id)
+    if guest is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guest not found.")
 
     try:
-        student.is_used = False
-        student.entry_at = None
+        guest.is_used = False
+        guest.entry_at = None
         db.commit()
     except Exception as exc:
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to reset the student entry.",
+            detail="Failed to reset the guest entry.",
         ) from exc
 
     return ResetEntryResponse(message="Entry reset successfully.", entry_at=None)
 
 
-@app.get("/students", response_model=List[StudentResponse])
-def get_students(
+@app.get("/guests", response_model=List[GuestResponse])
+def get_guests(
     db: Session = Depends(get_db),
     _admin: str = Depends(require_admin),
-) -> List[StudentResponse]:
-    return db.execute(select(Student).order_by(Student.created_at.desc())).scalars().all()
+) -> List[GuestResponse]:
+    return db.execute(select(Guest).order_by(Guest.created_at.desc())).scalars().all()
 
 
 @app.get("/export-json")
@@ -539,24 +561,24 @@ def export_json_backup(
     _admin: str = Depends(require_admin),
 ) -> StreamingResponse:
     """Export all application data in a versioned JSON backup."""
-    students = db.execute(select(Student).order_by(Student.id.asc())).scalars().all()
+    guests = db.execute(select(Guest).order_by(Guest.id.asc())).scalars().all()
     settings_row = db.get(AppSettings, 1)
     backup = {
         "format": "qr-entry-system-backup",
         "version": 1,
         "exported_at": datetime.now().isoformat(),
         "data": {
-            "students": [
+            "guests": [
                 {
-                    "id": student.id,
-                    "name": student.name,
-                    "token": student.token,
-                    "is_used": student.is_used,
-                    "created_at": student.created_at.isoformat() if student.created_at else None,
-                    "entry_at": student.entry_at.isoformat() if student.entry_at else None,
-                    "extra_data": student.extra_data or {},
+                    "id": guest.id,
+                    "name": guest.name,
+                    "token": guest.token,
+                    "is_used": guest.is_used,
+                    "created_at": guest.created_at.isoformat() if guest.created_at else None,
+                    "entry_at": guest.entry_at.isoformat() if guest.entry_at else None,
+                    "extra_data": guest.extra_data or {},
                 }
-                for student in students
+                for guest in guests
             ],
             "app_settings": settings_row.config if settings_row else get_settings(db),
         },
@@ -592,8 +614,8 @@ async def import_json_backup(
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise HTTPException(status_code=400, detail="The file is not valid UTF-8 JSON.") from exc
 
-    # Accept this application's versioned export, a simple {"students": [...]} file,
-    # or a bare array of records. The versioned format remains the export format.
+    # Accept this application's versioned export, a simple {"guests": [...]} file,
+    # or a bare array of records. Backups from older releases use "students" instead of "guests".
     settings_config = None
     if isinstance(backup, dict) and backup.get("format") == "qr-entry-system-backup":
         if backup.get("version") != 1:
@@ -601,19 +623,19 @@ async def import_json_backup(
         data = backup.get("data")
         if not isinstance(data, dict):
             raise HTTPException(status_code=400, detail="Backup data must be a JSON object.")
-        imported_students = data.get("students")
+        imported_guests = data.get("guests", data.get("students"))
         settings_config = data.get("app_settings")
     elif isinstance(backup, dict):
-        imported_students = backup.get("students", backup.get("data"))
+        imported_guests = backup.get("guests", backup.get("students", backup.get("data")))
         if isinstance(backup.get("app_settings"), dict):
             settings_config = backup["app_settings"]
     elif isinstance(backup, list):
-        imported_students = backup
+        imported_guests = backup
     else:
-        imported_students = None
+        imported_guests = None
 
-    if not isinstance(imported_students, list):
-        raise HTTPException(status_code=400, detail="JSON must contain a students array or be an array of student records.")
+    if not isinstance(imported_guests, list):
+        raise HTTPException(status_code=400, detail="JSON must contain a guests array or be an array of guest records.")
     if settings_config is not None and not isinstance(settings_config, dict):
         raise HTTPException(status_code=400, detail="app_settings must be a JSON object.")
 
@@ -631,35 +653,35 @@ async def import_json_backup(
             return "true" if value else "false"
         return str(value).strip()
 
-    for index, item in enumerate(imported_students, start=1):
+    for index, item in enumerate(imported_guests, start=1):
         if not isinstance(item, dict):
-            raise HTTPException(status_code=400, detail=f"Student record {index} must be an object.")
+            raise HTTPException(status_code=400, detail=f"Guest record {index} must be an object.")
 
         # Name is the only required built-in field. Any additional keys are preserved in extra_data.
         name = as_text(item.get("name"))
         if not name:
-            raise HTTPException(status_code=400, detail=f"Student record {index}: name must be a non-empty string.")
+            raise HTTPException(status_code=400, detail=f"Guest record {index}: name must be a non-empty string.")
         if len(name) > 120:
-            raise HTTPException(status_code=400, detail=f"Student record {index}: name must be 120 characters or fewer.")
+            raise HTTPException(status_code=400, detail=f"Guest record {index}: name must be 120 characters or fewer.")
 
         token = as_text(item.get("token"))
         if not token:
             # Allows importing ordinary dynamic-field records that don't have a QR
             # token yet. Existing exported tokens are preserved exactly.
             token = generate_token()
-            while token in seen_tokens or db.execute(select(Student).where(Student.token == token)).scalar_one_or_none():
+            while token in seen_tokens or db.execute(select(Guest).where(Guest.token == token)).scalar_one_or_none():
                 token = generate_token()
         if not is_valid_token(token):
-            raise HTTPException(status_code=400, detail=f"Student record {index}: invalid token.")
+            raise HTTPException(status_code=400, detail=f"Guest record {index}: invalid token.")
         if token in seen_tokens:
-            raise HTTPException(status_code=400, detail=f"Student record {index}: duplicate token in JSON file.")
+            raise HTTPException(status_code=400, detail=f"Guest record {index}: duplicate token in JSON file.")
         seen_tokens.add(token)
 
         extra = item.get("extra_data", {})
         if extra is None:
             extra = {}
         if not isinstance(extra, dict):
-            raise HTTPException(status_code=400, detail=f"Student record {index}: extra_data must be an object.")
+            raise HTTPException(status_code=400, detail=f"Guest record {index}: extra_data must be an object.")
         extra = dict(extra)
         # Also accept dynamic fields stored directly on the record, without losing
         # unknown keys or nested JSON values. Explicit extra_data takes precedence.
@@ -671,14 +693,14 @@ async def import_json_backup(
             created_at = datetime.fromisoformat(as_text(item.get("created_at"))) if item.get("created_at") else datetime.now()
             entry_at = datetime.fromisoformat(as_text(item.get("entry_at"))) if item.get("entry_at") else None
         except (TypeError, ValueError) as exc:
-            raise HTTPException(status_code=400, detail=f"Student record {index}: invalid date/time.") from exc
+            raise HTTPException(status_code=400, detail=f"Guest record {index}: invalid date/time.") from exc
         is_used_value = item.get("is_used", entry_at is not None)
         if isinstance(is_used_value, str):
             is_used = is_used_value.strip().lower() in {"true", "1", "yes", "used"}
         elif isinstance(is_used_value, (int, bool)):
             is_used = bool(is_used_value)
         else:
-            raise HTTPException(status_code=400, detail=f"Student record {index}: is_used must be a boolean.")
+            raise HTTPException(status_code=400, detail=f"Guest record {index}: is_used must be a boolean.")
         if is_used and entry_at is None:
             entry_at = created_at
         if not is_used:
@@ -692,9 +714,9 @@ async def import_json_backup(
 
     try:
         if mode == "replace":
-            db.execute(delete(Student))
+            db.execute(delete(Guest))
             for item in parsed:
-                db.add(Student(**item))
+                db.add(Guest(**item))
             if settings_config is not None:
                 row = db.get(AppSettings, 1)
                 if row is None:
@@ -704,7 +726,7 @@ async def import_json_backup(
             db.commit()
             return {"message": "JSON backup restored successfully.", "imported": len(parsed), "skipped": 0, "settings_imported": settings_config is not None}
 
-        existing_tokens = set(db.execute(select(Student.token)).scalars().all())
+        existing_tokens = set(db.execute(select(Guest.token)).scalars().all())
         imported = skipped = 0
         for item in parsed:
             if item["token"] in existing_tokens:
@@ -712,7 +734,7 @@ async def import_json_backup(
                 continue
             # Database IDs are local; always allocate a fresh ID in ADD mode.
             item.pop("id", None)
-            db.add(Student(**item))
+            db.add(Guest(**item))
             existing_tokens.add(item["token"])
             imported += 1
         db.commit()
@@ -725,16 +747,16 @@ async def import_json_backup(
         raise
 
 
-@app.put("/student/{student_id}")
-def edit_student(
-    student_id: int,
+@app.put("/guest/{guest_id}")
+def edit_guest(
+    guest_id: int,
     payload: Dict[str, Any],
     db: Session = Depends(get_db),
     _admin: str = Depends(require_admin),
-) -> StudentResponse:
+) -> GuestResponse:
     """Edit an existing dynamic entry without changing its QR or attendance history."""
-    student = db.get(Student, student_id)
-    if student is None:
+    guest = db.get(Guest, guest_id)
+    if guest is None:
         raise HTTPException(status_code=404, detail="Entry not found.")
 
     if "name" not in payload or not isinstance(payload.get("extra_data", {}), dict):
@@ -745,7 +767,7 @@ def edit_student(
     if len(name) > 120:
         raise HTTPException(status_code=400, detail="Name must be 120 characters or fewer.")
 
-    old_extra = dict(student.extra_data or {})
+    old_extra = dict(guest.extra_data or {})
     new_extra = dict(payload.get("extra_data") or {})
     # Merge submitted editable values into existing dynamic data so an edit can
     # never accidentally discard fields unknown to the current UI.
@@ -754,7 +776,7 @@ def edit_student(
 
     settings = get_settings(db)
     definitions = settings.get("custom_fields", [])
-    existing_students = db.execute(select(Student).where(Student.id != student_id)).scalars().all()
+    existing_guests = db.execute(select(Guest).where(Guest.id != guest_id)).scalars().all()
     for field in definitions:
         key = field.get("key")
         if not key:
@@ -765,7 +787,7 @@ def edit_student(
         if field.get("required") and (not text_value or (field.get("type") == "checkbox" and value is not True)):
             raise HTTPException(status_code=400, detail=f"{label} is required.")
         if field.get("type") == "checkbox":
-            if field.get("unique") and value is True and any((other.extra_data or {}).get(key) is True for other in existing_students):
+            if field.get("unique") and value is True and any((other.extra_data or {}).get(key) is True for other in existing_guests):
                 raise HTTPException(status_code=400, detail=f"{label} must be unique; this value is already in use.")
             new_extra[key] = bool(value)
             continue
@@ -792,42 +814,42 @@ def edit_student(
                 raise HTTPException(status_code=400, detail=f"{label} must be at most {field['max']}.")
         if field.get("unique") and any(
             str((other.extra_data or {}).get(key, getattr(other, key, ""))).strip().casefold() == text_value.casefold()
-            for other in existing_students
+            for other in existing_guests
         ):
             raise HTTPException(status_code=400, detail=f"{label} must be unique; this value is already in use.")
 
-    student.name = name
-    student.extra_data = new_extra
+    guest.name = name
+    guest.extra_data = new_extra
     try:
         db.commit()
-        db.refresh(student)
+        db.refresh(guest)
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=400, detail="This entry conflicts with an existing unique value.") from exc
     except Exception as exc:
         db.rollback()
         raise HTTPException(status_code=500, detail="Failed to update the entry.") from exc
-    return student
+    return guest
 
 
-@app.delete("/student/{student_id}")
-def delete_student(
-    student_id: int,
+@app.delete("/guest/{guest_id}")
+def delete_guest(
+    guest_id: int,
     db: Session = Depends(get_db),
     _admin: str = Depends(require_admin),
 ) -> dict:
-    student = db.get(Student, student_id)
-    if student is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found.")
+    guest = db.get(Guest, guest_id)
+    if guest is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guest not found.")
 
     try:
-        db.delete(student)
+        db.delete(guest)
         db.commit()
     except Exception as exc:
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to delete the student record.",
+            detail="Failed to delete the guest record.",
         ) from exc
 
-    return {"message": "Student deleted successfully."}
+    return {"message": "Guest deleted successfully."}
