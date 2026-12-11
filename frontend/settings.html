@@ -64,7 +64,7 @@
     });
 })();
 </script>
-    <link rel="stylesheet" href="/static/style.css?v=20261211-5">
+    <link rel="stylesheet" href="/static/style.css?v=20261211-7">
 </head>
 <body data-page="settings" class="protected-page">
     <div id="loginOverlay" class="auth-overlay" style="display: none;">
@@ -131,6 +131,7 @@
                         <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16"/></svg></span><div><h2>QR scanner feedback</h2><p>Choose how staff receive feedback after a scan.</p></div></div>
                         <label class="check-row setting-toggle"><input name="scanner_sound" type="checkbox"><span><strong>Sound feedback</strong><small>Play a short tone for scan results.</small></span><span class="toggle-visual" aria-hidden="true"></span></label>
                         <label class="check-row setting-toggle"><input name="scanner_vibration" type="checkbox"><span><strong>Vibration feedback</strong><small>Vibrate on supported phones and devices.</small></span><span class="toggle-visual" aria-hidden="true"></span></label>
+                        <label class="check-row setting-toggle"><input name="scanner_guest_popup" type="checkbox"><span><strong>Show guest details popup</strong><small>When ON, a valid scan opens a popup with the guest's details. Close it with the cross button. When OFF, the scanner works normally.</small></span><span class="toggle-visual" aria-hidden="true"></span></label>
                         <div class="helper-note">Vibration depends on browser and device support. Some browsers require a user interaction before playing sound.</div>
                     </section>
                     <div class="settings-actions settings-savebar">
@@ -140,7 +141,7 @@
                     </div>
                 </form>
                 <aside class="settings-aside" aria-label="Settings help">
-                    <section class="panel aside-card"><h2 id="summaryEventName">Your event</h2><p id="summaryEventMeta">Set a date and location to show them here.</p><div class="summary-divider"></div><div class="summary-line"><span>Registration</span><strong id="summaryRegistration" class="mini-status">Loading…</strong></div><div class="summary-line"><span>Custom fields</span><strong id="summaryFields">0</strong></div><div class="summary-line"><span>Scanner sound</span><strong id="summarySound">On</strong></div><div class="summary-line"><span>Vibration</span><strong id="summaryVibration">On</strong></div></section>
+                    <section class="panel aside-card"><h2 id="summaryEventName">Your event</h2><p id="summaryEventMeta">Set a date and location to show them here.</p><div class="summary-divider"></div><div class="summary-line"><span>Registration</span><strong id="summaryRegistration" class="mini-status">Loading…</strong></div><div class="summary-line"><span>Custom fields</span><strong id="summaryFields">0</strong></div><div class="summary-line"><span>Scanner sound</span><strong id="summarySound">On</strong></div><div class="summary-line"><span>Vibration</span><strong id="summaryVibration">On</strong></div><div class="summary-line"><span>Guest popup</span><strong id="summaryGuestPopup">Off</strong></div></section>
                     <section class="panel aside-card help-card"><h2>Before you go live</h2><ul><li>Check the event name and date carefully.</li><li>Use short, clear registration field labels.</li><li>Dropdown fields need at least one option.</li><li>Test one registration and one QR scan after saving.</li></ul></section>
                     <section class="panel aside-card"><h2>Lock this device</h2><p>Settings can only be changed after signing in with the staff password. Lock this device when you step away.</p><button type="button" class="btn btn--block" data-lock-session>Lock now</button></section>
                 </aside>
@@ -148,6 +149,6 @@
         </div>
     </div>
 
-    <script src="/static/script.js?v=20261211-6"></script>
+    <script src="/static/script.js?v=20261211-7"></script>
 </body>
 </html>

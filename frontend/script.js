@@ -1099,7 +1099,7 @@ let settingsIsDirty = false;
 function settingsSnapshot(form, editor) {
     const payload = {};
     ["event_name", "organization_name", "event_date", "event_location", "event_description", "logo_url", "brand_color", "theme"].forEach((key) => payload[key] = form.elements.namedItem(key).value);
-    ["registration_open", "scanner_sound", "scanner_vibration"].forEach((key) => payload[key] = form.elements.namedItem(key).checked);
+    ["registration_open", "scanner_sound", "scanner_vibration", "scanner_guest_popup"].forEach((key) => payload[key] = form.elements.namedItem(key).checked);
     payload.custom_fields = cloneFields(customFieldsState);
     return payload;
 }
@@ -1151,6 +1151,8 @@ function updateSettingsPreview() {
     if (sound) sound.textContent = form.elements.namedItem("scanner_sound").checked ? "On" : "Off";
     const vibration = document.getElementById("summaryVibration");
     if (vibration) vibration.textContent = form.elements.namedItem("scanner_vibration").checked ? "On" : "Off";
+    const guestPopup = document.getElementById("summaryGuestPopup");
+    if (guestPopup) guestPopup.textContent = form.elements.namedItem("scanner_guest_popup").checked ? "On" : "Off";
 }
 
 function populateSettingsForm(form, editor, config) {
@@ -1372,6 +1374,51 @@ function setScanStatus(status, title, message) {
     setCameraCardStatus(status);
 }
 
+function closeGuestPopup() {
+    document.getElementById("guestPopup")?.remove();
+    document.removeEventListener("keydown", guestPopupKeyHandler);
+}
+function guestPopupKeyHandler(event) {
+    if (event.key === "Escape") closeGuestPopup();
+}
+function showGuestPopup(guest) {
+    closeGuestPopup();
+    const fields = (appConfig && appConfig.custom_fields) || [];
+    const extra = guest.extra_data || {};
+    const rows = [["Name", guest.name]];
+    const known = new Set(["name"]);
+    fields.forEach((field) => {
+        known.add(field.key);
+        let value = extra[field.key];
+        if (field.type === "checkbox") value = value === true ? "Yes" : "No";
+        if (value === undefined || value === null || value === "") return;
+        rows.push([field.label || field.key, value]);
+    });
+    Object.keys(extra).forEach((key) => {
+        if (known.has(key) || extra[key] === "" || extra[key] === null) return;
+        rows.push([key, extra[key]]);
+    });
+    const overlay = document.createElement("div");
+    overlay.id = "guestPopup";
+    overlay.className = "guest-popup-overlay";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", "Guest details");
+    overlay.innerHTML = `
+        <div class="guest-popup">
+            <div class="guest-popup-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
+            <h2>Entry allowed</h2>
+            <dl class="guest-popup-list">${rows.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>
+            <button type="button" class="guest-popup-close" aria-label="Close">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+        </div>`;
+    overlay.querySelector(".guest-popup-close").addEventListener("click", closeGuestPopup);
+    document.body.appendChild(overlay);
+    document.addEventListener("keydown", guestPopupKeyHandler);
+    overlay.querySelector(".guest-popup-close").focus();
+}
+
 function initScannerPage() {
     const scannerHint = document.getElementById("scannerHint");
     const cameraPill = document.getElementById("cameraPill");
@@ -1444,6 +1491,7 @@ function initScannerPage() {
             if (result.status === "VALID") {
                 setScanStatus("valid", "Entry allowed", result.message);
                 showToast("success", result.message, { title: "Entry allowed" });
+                if (result.guest) showGuestPopup(result.guest);
             } else if (result.status === "USED") {
                 setScanStatus("used", "Already used", result.message);
                 showToast("warning", result.message, { title: "Already used" });
