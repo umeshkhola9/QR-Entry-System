@@ -70,6 +70,7 @@ DEFAULT_SETTINGS = {
     "registration_open": True,
     "scanner_sound": True,
     "scanner_vibration": True,
+    "scanner_guest_popup": False,
     "custom_fields": [],
     "search_field": "",
 }
@@ -110,6 +111,7 @@ def clean_settings(payload: dict) -> dict:
     result["registration_open"] = bool(result.get("registration_open", True))
     result["scanner_sound"] = bool(result.get("scanner_sound", True))
     result["scanner_vibration"] = bool(result.get("scanner_vibration", True))
+    result["scanner_guest_popup"] = bool(result.get("scanner_guest_popup", False))
     fields = result.get("custom_fields", [])
     if not isinstance(fields, list) or len(fields) > 30:
         raise HTTPException(status_code=400, detail="Add up to 30 custom fields.")
@@ -258,7 +260,7 @@ def health_check():
 @app.get("/public-config")
 def public_config(db: Session = Depends(get_db)) -> dict:
     settings = get_settings(db)
-    return {key: settings[key] for key in ("event_name", "organization_name", "event_date", "event_location", "event_description", "logo_url", "brand_color", "theme", "registration_open", "scanner_sound", "scanner_vibration", "custom_fields", "search_field")}
+    return {key: settings[key] for key in ("event_name", "organization_name", "event_date", "event_location", "event_description", "logo_url", "brand_color", "theme", "registration_open", "scanner_sound", "scanner_vibration", "scanner_guest_popup", "custom_fields", "search_field")}
 
 @app.get("/api/settings")
 def read_settings(db: Session = Depends(get_db), _admin: str = Depends(require_admin)) -> dict:
@@ -438,7 +440,13 @@ def _verify_token(payload: VerifyQRRequest, db: Session) -> VerifyQRResponse:
 
         if result.rowcount == 1:
             db.commit()
-            return VerifyQRResponse(status="VALID", message="Entry allowed.")
+            response = VerifyQRResponse(status="VALID", message="Entry allowed.")
+            # Guest details are only sent when the "guest details popup" setting is ON.
+            if get_settings(db).get("scanner_guest_popup"):
+                guest = db.execute(select(Guest).where(Guest.token == token)).scalar_one_or_none()
+                if guest is not None:
+                    response.guest = {"name": guest.name, "extra_data": guest.extra_data or {}}
+            return response
 
         guest = db.execute(select(Guest).where(Guest.token == token)).scalar_one_or_none()
         if guest is None:

@@ -32,6 +32,7 @@ class VerifyQRResponse(BaseModel):
     status: Literal["VALID", "INVALID", "USED"]
     message: str
     cooldown_seconds: int = 0
+    guest: Optional[Dict[str, Any]] = None
 
 
 class EntryActionResponse(BaseModel):
