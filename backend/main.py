@@ -1,5 +1,4 @@
 import json
-import logging
 import os
 import re
 import threading
@@ -11,7 +10,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import delete, inspect, select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -55,64 +54,8 @@ def sanitize_input(value: str, field_name: str) -> str:
     return cleaned
 
 
-LEGACY_GUEST_COLUMNS = ("roll_no", "course", "contact")
-logger = logging.getLogger(__name__)
-
-
-def rename_legacy_students_table() -> None:
-    """Older releases stored guests in a table called `students`; rename it in place."""
-    tables = inspect(engine).get_table_names()
-    if "students" not in tables or "guests" in tables:
-        return
-    with engine.begin() as connection:
-        connection.exec_driver_sql("ALTER TABLE students RENAME TO guests")
-    # The auto-named indexes keep their old names after a rename; recreate them under the new names.
-    for statement in (
-        "CREATE INDEX IF NOT EXISTS ix_guests_id ON guests (id)",
-        "CREATE UNIQUE INDEX IF NOT EXISTS ix_guests_token ON guests (token)",
-        "DROP INDEX IF EXISTS ix_students_id",
-        "DROP INDEX IF EXISTS ix_students_token",
-    ):
-        try:
-            with engine.begin() as connection:
-                connection.exec_driver_sql(statement)
-        except Exception:
-            logger.warning("Index step failed after renaming students to guests: %s", statement, exc_info=True)
-
-
-def ensure_database_schema() -> None:
-    inspector = inspect(engine)
-    if "guests" not in inspector.get_table_names():
-        return
-    columns = {column["name"] for column in inspector.get_columns("guests")}
-    with engine.begin() as connection:
-        if "entry_at" not in columns:
-            column_type = "DATETIME" if engine.dialect.name == "sqlite" else "TIMESTAMP"
-            connection.exec_driver_sql(f"ALTER TABLE guests ADD COLUMN entry_at {column_type}")
-        if "extra_data" not in columns:
-            connection.exec_driver_sql("ALTER TABLE guests ADD COLUMN extra_data JSON")
-        if engine.dialect.name == "sqlite":
-            connection.exec_driver_sql("UPDATE guests SET extra_data = '{}' WHERE extra_data IS NULL")
-        else:
-            connection.exec_driver_sql("UPDATE guests SET extra_data = '{}'::json WHERE extra_data IS NULL")
-    # Older releases had built-in roll_no / course / contact columns (NOT NULL). Registration
-    # values now live only in extra_data, so these columns are removed from existing databases.
-    for column in LEGACY_GUEST_COLUMNS:
-        if column not in columns:
-            continue
-        try:
-            with engine.begin() as connection:
-                if column == "roll_no":
-                    connection.exec_driver_sql("DROP INDEX IF EXISTS ix_students_roll_no")
-                connection.exec_driver_sql(f"ALTER TABLE guests DROP COLUMN {column}")
-        except Exception:
-            logger.warning("Could not drop legacy column guests.%s; drop it manually.", column, exc_info=True)
-
-
 (BASE_DIR / "frontend").mkdir(parents=True, exist_ok=True)
-rename_legacy_students_table()
 Base.metadata.create_all(bind=engine)
-ensure_database_schema()
 
 DEFAULT_SETTINGS = {
     "event_name": "Annual Event 2026",
@@ -615,7 +558,7 @@ async def import_json_backup(
         raise HTTPException(status_code=400, detail="The file is not valid UTF-8 JSON.") from exc
 
     # Accept this application's versioned export, a simple {"guests": [...]} file,
-    # or a bare array of records. Backups from older releases use "students" instead of "guests".
+    # or a bare array of records.
     settings_config = None
     if isinstance(backup, dict) and backup.get("format") == "qr-entry-system-backup":
         if backup.get("version") != 1:
@@ -623,10 +566,10 @@ async def import_json_backup(
         data = backup.get("data")
         if not isinstance(data, dict):
             raise HTTPException(status_code=400, detail="Backup data must be a JSON object.")
-        imported_guests = data.get("guests", data.get("students"))
+        imported_guests = data.get("guests")
         settings_config = data.get("app_settings")
     elif isinstance(backup, dict):
-        imported_guests = backup.get("guests", backup.get("students", backup.get("data")))
+        imported_guests = backup.get("guests", backup.get("data"))
         if isinstance(backup.get("app_settings"), dict):
             settings_config = backup["app_settings"]
     elif isinstance(backup, list):
@@ -641,8 +584,7 @@ async def import_json_backup(
 
     parsed = []
     seen_tokens = set()
-    # roll_no / course / contact appear in backups from older releases; they are ignored.
-    reserved = {"id", "name", "roll_no", "course", "contact", "token", "is_used", "created_at", "entry_at", "extra_data"}
+    reserved = {"id", "name", "token", "is_used", "created_at", "entry_at", "extra_data"}
 
     def as_text(value: Any, default: str = "") -> str:
         if value is None:
