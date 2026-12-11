@@ -1382,7 +1382,6 @@ function initScannerPage() {
     }
     const switchCameraButton = document.getElementById("switchCameraButton");
     let isVerifying = false;
-    let scanLockedUntil = 0;
     let lastToken = "";
     let html5QrCode = null;
     let scannerActive = false;
@@ -1395,26 +1394,50 @@ function initScannerPage() {
         switchCameraButton.disabled = disabled;
     }
 
+    // Ignore the camera for `seconds` and show a countdown under it.
+    function holdScanner(seconds) {
+        const activeHint = () => `Scanner is active using the ${currentFacingMode === "environment" ? "rear" : "front"} camera.`;
+        let left = Math.ceil(seconds);
+
+        (function tick() {
+            if (left <= 0) {
+                isVerifying = false;
+                lastToken = "";
+                scannerHint.textContent = activeHint();
+                return;
+            }
+            scannerHint.textContent = `Next scan in ${left}s...`;
+            left -= 1;
+            window.setTimeout(tick, 1000);
+        })();
+    }
+
     async function verifyToken(token) {
         const trimmedToken = token.trim();
         if (!trimmedToken) return;
 
-        const now = Date.now();
-        if (isVerifying || now < scanLockedUntil || trimmedToken === lastToken) return;
+        if (isVerifying || trimmedToken === lastToken) return;
 
         isVerifying = true;
-        scanLockedUntil = now + 1800;
+        let holdSeconds = 2; // used only if the request fails
         lastToken = trimmedToken;
         scannerHint.textContent = "QR detected. Verifying entry...";
 
         try {
-            const result = await parseJsonResponse(
-                await authFetch("/verify", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ token: trimmedToken }),
-                })
-            );
+            const response = await authFetch("/verify", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ token: trimmedToken }),
+            });
+
+            // Server gap still running: wait quietly, with no error sound.
+            if (response.status === 429) {
+                holdSeconds = Number(response.headers.get("Retry-After")) || holdSeconds;
+                return;
+            }
+
+            const result = await parseJsonResponse(response);
+            holdSeconds = result.cooldown_seconds || holdSeconds;
 
             playScannerFeedback(result.status);
 
@@ -1433,11 +1456,7 @@ function initScannerPage() {
             setScanStatus("invalid", "Verification Failed", error.message);
             showToast("error", error.message, { title: "Verification failed" });
         } finally {
-            scannerHint.textContent = `Scanner is active using the ${currentFacingMode === "environment" ? "rear" : "front"} camera.`;
-            window.setTimeout(() => {
-                isVerifying = false;
-                lastToken = "";
-            }, 1600);
+            holdScanner(holdSeconds);
         }
     }
 
