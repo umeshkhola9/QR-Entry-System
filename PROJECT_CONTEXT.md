@@ -95,9 +95,6 @@ Engine is set by `DATABASE_URL`; the code targets **PostgreSQL**. `ensure_databa
 |---|---|---|
 | id | Integer PK, indexed | |
 | name | String(120), NOT NULL | the only built-in registration field |
-| roll_no | String(50), indexed (non-unique), NOT NULL | legacy; `""` for new registrations |
-| course | String(120), NOT NULL | legacy; `""` |
-| contact | String(50), NOT NULL | legacy; `""` |
 | token | String(20), unique, indexed, NOT NULL | QR payload; 10–15 chars `A-Z0-9` when generated here |
 | is_used | Boolean, NOT NULL, default False | true after check-in |
 | created_at | DateTime (naive), NOT NULL | server local time |
@@ -108,7 +105,7 @@ Engine is set by `DATABASE_URL`; the code targets **PostgreSQL**. `ensure_databa
 Singleton row `id=1`; `config` (JSON, NOT NULL) holds the settings object.
 
 ### Schema management
-`Base.metadata.create_all` creates missing tables at import of `main.py`. `ensure_database_schema()` then patches in place on every startup: converts a legacy unique `ix_students_roll_no` into a normal index, adds `entry_at` / `extra_data` if missing, backfills NULL `extra_data` with `{}`. There is no migration tool; any other schema change must be added there or applied manually.
+`Base.metadata.create_all` creates missing tables at import of `main.py`. `ensure_database_schema()` then patches in place on every startup: adds `entry_at` / `extra_data` if missing, backfills NULL `extra_data` with `{}`, and drops the legacy `roll_no` / `course` / `contact` columns (and the `ix_students_roll_no` index) from older databases (a failure only logs a warning). There is no migration tool; any other schema change must be added there or applied manually.
 
 ### Settings object (`app_settings.config`)
 Keys (all defined in `DEFAULT_SETTINGS`): `event_name`, `organization_name`, `event_date`, `event_location`, `event_description`, `logo_url`, `brand_color`, `theme` (`system|light|dark`), `registration_open`, `scanner_sound`, `scanner_vibration`, `custom_fields` (list), `search_field` (computed). `get_settings` returns only these keys (unknown keys stored in old rows are dropped on read).
@@ -189,13 +186,13 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 `/docs`, `/redoc`, `/openapi.json` are not disabled in code.
 
-**Backup format** (`/export-json`): `{"format":"qr-entry-system-backup","version":1,"exported_at":ISO,"data":{"students":[{id,name,roll_no,course,contact,token,is_used,created_at,entry_at,extra_data}],"app_settings":{…}}}`.
+**Backup format** (`/export-json`): `{"format":"qr-entry-system-backup","version":1,"exported_at":ISO,"data":{"students":[{id,name,token,is_used,created_at,entry_at,extra_data}],"app_settings":{…}}}`.
 
 **Import accepts** that format (version must be 1), or `{"students":[…]}` / `{"data":[…]}` (+ optional `app_settings`), or a bare array. Per record: `name` required (≤120); extra top-level keys are folded into `extra_data`; missing `token` → generated; invalid or duplicate token → 400; `is_used` strings `true/1/yes/used`; used without `entry_at` → `entry_at=created_at`; unused → `entry_at=None`.
 - **ADD:** skips tokens already in the DB, drops `id`, keeps current settings.
 - **REPLACE:** deletes all students, inserts file records (with their `id`s), overwrites settings if present.
 
-**Pydantic models** (`schemas.py`): `LoginRequest{password}`, `LoginResponse{access_token,token_type}`, `RegisterStudentRequest{name(1–120),extra_data}`, `RegisterStudentResponse{message,token,qr_code_url}`, `VerifyQRRequest{token(1–20)}`, `VerifyQRResponse{status,message}`, `EntryActionResponse{status,message,entry_at}`, `ResetEntryResponse{message,entry_at}`, `StudentResponse{id,name,roll_no,course,contact,token,is_used,created_at,entry_at,extra_data}`. Extra request fields are ignored.
+**Pydantic models** (`schemas.py`): `LoginRequest{password}`, `LoginResponse{access_token,token_type}`, `RegisterStudentRequest{name(1–120),extra_data}`, `RegisterStudentResponse{message,token,qr_code_url}`, `VerifyQRRequest{token(1–20)}`, `VerifyQRResponse{status,message}`, `EntryActionResponse{status,message,entry_at}`, `ResetEntryResponse{message,entry_at}`, `StudentResponse{id,name,token,is_used,created_at,entry_at,extra_data}`. Extra request fields are ignored.
 
 ---
 
@@ -364,8 +361,8 @@ uvicorn backend.main:app --reload
 
 ## 12. Legacy compatibility (kept on purpose)
 
-- DB columns `roll_no`, `course`, `contact` remain (NOT NULL, written as `""`) so existing databases and backups keep working; `StudentResponse`, export/import and the WhatsApp phone lookup still read them.
-- Import accepts records carrying `roll_no` / `course` / `contact` and stores them as given (truncated to column size).
+- The old built-in `roll_no` / `course` / `contact` columns no longer exist: they are not in the model, API responses or exports, and `ensure_database_schema` drops them from older databases (values they held are not migrated; use custom fields).
+- Import still accepts backups from older releases: the `roll_no` / `course` / `contact` keys in their records are ignored (listed in `reserved` so they are not copied into `extra_data`).
 
 ---
 

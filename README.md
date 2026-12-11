@@ -4,7 +4,7 @@ A **FastAPI + PostgreSQL/SQLite** web application for managing student registrat
 
 ## ✨ Features
 
-- **Student Registration** — Simple form with name, roll number, course, and contact number; instantly generates a unique single-use QR pass.
+- **Student Registration** — Simple form with a name plus any custom fields you configure; instantly generates a unique single-use QR pass.
 - **Secure Token-Based QR Codes** — Each pass is tied to a randomly generated token (not personal data), created with the `qrcode` library.
 - **Live Gate Scanner** — Camera-based QR scanner (`html5-qrcode`) with camera switching, sound, and vibration feedback for VALID / USED / INVALID scans.
 - **One-Time Entry Verification** — Each QR code can only be used once; duplicate scans are automatically rejected.
@@ -203,7 +203,7 @@ The backend validates field values during registration as well as the browser, s
 - **Name is the only built-in registration field.** Add all other fields from Settings → Registration fields.
 - Each configured field can define its label/key, input type, options, required status, unique-value rule, search-field role, placeholder/help text, length/value limits, pattern, and layout width.
 - Mark one field as unique and searchable. The dashboard uses that field for search and creates table columns from the configured fields automatically.
-- Registration values for user-defined fields are stored in `students.extra_data`. Legacy `roll_no`, `course`, and `contact` database columns remain for backward compatibility with existing databases; they are no longer shown as built-in form fields.
+- Registration values for user-defined fields are stored in `students.extra_data`. The legacy `roll_no`, `course`, and `contact` columns of older databases are dropped automatically on startup.
 - Back up the database before updating. Test the new field configuration and duplicate rules against a copy of existing registration data before using it at a live event.
 - The Settings categories use a single-open accordion: opening one category closes the others.
 
