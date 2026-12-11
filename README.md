@@ -8,6 +8,7 @@ A **FastAPI + PostgreSQL/SQLite** web application for managing guest registratio
 - **Secure Token-Based QR Codes** — Each pass is tied to a randomly generated token (not personal data), created with the `qrcode` library.
 - **Live Gate Scanner** — Camera-based QR scanner (`html5-qrcode`) with camera switching, sound, and vibration feedback for VALID / USED / INVALID scans.
 - **One-Time Entry Verification** — Each QR code can only be used once; duplicate scans are automatically rejected.
+- **Gap Between Scans** — The server refuses another scan from the same login for 3 seconds (configurable with `SCAN_COOLDOWN_SECONDS`) and the scanner shows a countdown.
 - **Admin Dashboard** — View live stats (total, used, remaining), search by your chosen unique field, filter by status, manually mark/reset entries, and delete records.
 - **JSON Backup & Restore** — Export all guest records and app settings to a JSON backup, then import it in ADD or REPLACE mode.
 - **Password-Protected Access** — Registration, Scanner, Admin, and Settings pages are locked behind a shared admin password (session-based).
@@ -144,6 +145,11 @@ Value: (your_strong_password_here)
 ```powershell
  Key: JWT_SECRET_KEY
 Value: (a_long_random_secret_string)
+```
+Optional (whole seconds between scans, default 3):
+```powershell
+ Key: SCAN_COOLDOWN_SECONDS
+Value: 3
 ```
 
 ## 👉 Prevent Render Free Service From Sleeping

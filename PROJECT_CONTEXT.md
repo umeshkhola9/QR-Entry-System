@@ -133,6 +133,7 @@ Keys (all defined in `DEFAULT_SETTINGS`): `event_name`, `organization_name`, `ev
 | `CORS_ALLOWED_ORIGINS` | No | `main.py` at import | Comma list; `*` ignored; empty → no CORS middleware (same-origin only). |
 | `TRUST_PROXY` | No | `auth.client_ip()` per request | `1/true/yes` → right-most `X-Forwarded-For` entry is the client IP. Use only behind exactly one trusted proxy. |
 | `REGISTER_RATE_LIMIT` | No | `auth.py` at import | Registrations per IP per 60 s; default 60 (also when empty); a non-integer value crashes startup. |
+| `SCAN_COOLDOWN_SECONDS` | No | `auth.py` at import | Whole seconds between `/verify` calls per login; default 3 (also when empty); 0 or less turns the server gap off; a non-integer value crashes startup. |
 
 `PORT` / host are not read by app code (passed to uvicorn / the host platform).
 
@@ -147,6 +148,7 @@ JWT_SECRET_KEY=<random string of at least 32 chars>
 CORS_ALLOWED_ORIGINS=
 TRUST_PROXY=1
 REGISTER_RATE_LIMIT=60
+SCAN_COOLDOWN_SECONDS=3
 ```
 Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 
@@ -154,6 +156,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 - **JWT:** HS256, `sub="admin"`, 8 h lifetime (`JWT_EXPIRES_MINUTES`), sent as `Authorization: Bearer`.
 - **`security_middleware`:** rejects POST/PUT/PATCH whose `Content-Length` exceeds `MAX_BODY_BYTES` (1,000,000) with 413. `/import-json` alone uses `MAX_IMPORT_BODY_BYTES` (25 MiB + 1,000,000 envelope allowance); the handler additionally rejects files over `MAX_IMPORT_FILE_BYTES` (25 MiB) with 413. It also sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'`.
 - **Rate limits (in memory, per process):** login allows 10 *failed* attempts / 300 s / IP (then 429 + `Retry-After`); register allows `REGISTER_RATE_LIMIT` / 60 s / IP.
+- **Scan gap (in memory, per process):** `/verify` accepts one scan per `Authorization` header every `SCAN_COOLDOWN_SECONDS`; early calls get 429 + `Retry-After` without touching the database. A failed check releases the gap.
 
 ---
 
@@ -173,7 +176,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | POST `/login` | Public | `login` | `{password}` | `{access_token, token_type:"bearer"}` | 401 wrong password; 429 too many failures; 500 if env missing |
 | GET `/qr/{token}` | Public | `get_qr` | path token | PNG (`Cache-Control: private, no-store`) | 404 if token fails `is_valid_token`; does **not** check the DB |
 | POST `/register` | Public | `register_guest` → `_register_guest` | `{name, extra_data:{}}` | 201 `{message, token, qr_code_url:"/qr/<token>"}` | 403 closed; 400 validation/duplicate; 429 rate limit |
-| POST `/verify` | Admin | `verify_qr` | `{token}` (1–20 chars) | `{status: VALID\|INVALID\|USED, message}` (HTTP 200 for all) | atomic `UPDATE … WHERE token=? AND is_used=false`, sets `entry_at` |
+| POST `/verify` | Admin | `verify_qr` | `{token}` (1–20 chars) | `{status: VALID\|INVALID\|USED, message, cooldown_seconds}` (HTTP 200 for all; 429 during the scan gap) | atomic `UPDATE … WHERE token=? AND is_used=false`, sets `entry_at` |
 | POST `/manual-entry/{guest_id}` | Admin | `manual_entry` | – | `{status: VALID\|USED, message, entry_at}` | 404 |
 | POST `/reset-entry/{guest_id}` | Admin | `reset_entry` | – | `{message, entry_at:null}` | 404 |
 | GET `/guests` | Admin | `get_guests` | – | list of guests, newest first (includes `token`, `extra_data`) | no pagination |
@@ -192,7 +195,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 - **ADD:** skips tokens already in the DB, drops `id`, keeps current settings.
 - **REPLACE:** deletes all guests, inserts file records (with their `id`s), overwrites settings if present.
 
-**Pydantic models** (`schemas.py`): `LoginRequest{password}`, `LoginResponse{access_token,token_type}`, `RegisterGuestRequest{name(1–120),extra_data}`, `RegisterGuestResponse{message,token,qr_code_url}`, `VerifyQRRequest{token(1–20)}`, `VerifyQRResponse{status,message}`, `EntryActionResponse{status,message,entry_at}`, `ResetEntryResponse{message,entry_at}`, `GuestResponse{id,name,token,is_used,created_at,entry_at,extra_data}`. Extra request fields are ignored.
+**Pydantic models** (`schemas.py`): `LoginRequest{password}`, `LoginResponse{access_token,token_type}`, `RegisterGuestRequest{name(1–120),extra_data}`, `RegisterGuestResponse{message,token,qr_code_url}`, `VerifyQRRequest{token(1–20)}`, `VerifyQRResponse{status,message,cooldown_seconds}`, `EntryActionResponse{status,message,entry_at}`, `ResetEntryResponse{message,entry_at}`, `GuestResponse{id,name,token,is_used,created_at,entry_at,extra_data}`. Extra request fields are ignored.
 
 ---
 
@@ -207,7 +210,8 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `security_middleware` | main.py | body-size guard + security headers | every request |
 | `custom_404_handler` | main.py | serves `404.html` | all 404s |
 | `register_guest` / `_register_guest` | main.py | rate limit + process-wide `_register_lock`; validate against `custom_fields`; generate unique token; insert | `/register` |
-| `verify_qr` | main.py | atomic check-in by token | `/verify` |
+| `verify_qr` | main.py | apply scan gap, then call `_verify_token` | `/verify` |
+| `_verify_token` | main.py | atomic check-in by token | `verify_qr` |
 | `manual_entry`, `reset_entry` | main.py | set / clear `is_used` and `entry_at` | dashboard |
 | `edit_guest` | main.py | merge and validate `extra_data`, update name | dashboard Edit modal |
 | `delete_guest` | main.py | delete row | dashboard |
@@ -218,6 +222,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `require_admin` | auth.py | Bearer dependency; 401 on missing/invalid/expired | all Admin routes |
 | `client_ip(request)` | auth.py | client IP for limiters (honours `TRUST_PROXY`) | `login`, `register_guest` |
 | `AttemptLimiter` (`blocked_for`, `record`, `hit`, `clear`) | auth.py | sliding-window limiter, max 10,000 keys, thread-locked | `login_limiter`, `register_limiter` |
+| `ScanCooldown` (`acquire`, `clear`) | auth.py | one scan per login per gap, thread-locked | `scan_cooldown` in `verify_qr` |
 | `get_db()` | database.py | request-scoped session dependency | all DB routes |
 | `is_valid_token(t)` | utils.py | regex `[A-Za-z0-9_-]{1,20}` | `get_qr`, `verify_qr`, import |
 | `generate_token(min=10,max=15)` | utils.py | `secrets`-based `A-Z0-9` token | register, import |
@@ -263,7 +268,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `initSettingsPage` | load `/api/settings`; Add / Edit / Remove custom fields through popups (saved immediately after confirmation); discard / save (PUT) for the other settings |
 | `initRegistrationPage` | submit → POST `/register`; shows ticket QR and download link |
 | `setCameraCardStatus`, `setScanStatus` | scanner status UI |
-| `initScannerPage` | html5-qrcode start / switch camera; inner `verifyToken` (POST `/verify`; also shows a toast: VALID → success, USED → warning, INVALID / failure → error), `startScanner` (ready → info toast, camera failure → error toast), `waitForScannerLibrary` |
+| `initScannerPage` | html5-qrcode start / switch camera; inner `verifyToken` (POST `/verify`; also shows a toast: VALID → success, USED → warning, INVALID / failure → error), `holdScanner` (countdown), `startScanner` (ready → info toast, camera failure → error toast), `waitForScannerLibrary` |
 | `guestFieldValue`, `renderGuests`, `updateAdminStats`, `setActiveFilterButton` | dashboard table (dynamic columns) and stats |
 | `initAdminPage` | builds the Edit modal (inner `openEditEntry`, `closeEditEntry`); `loadGuests`, `updateGuestState`; table click handler (WhatsApp share / Edit / Enter / Undo / Delete); import (prompt A/R/C) and export handlers |
 | `getSystemTheme`, `applyTheme`, `loadTheme`, `listenForSystemTheme` | theme resolution via `html[data-theme]` |
@@ -277,7 +282,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 - **Page bootstrap (all pages except 404):** an inline `<script>` in `<head>` (duplicated in each page) reads `localStorage.entryDeskPublicConfig`, sets `data-theme` and `--brand`, and on `DOMContentLoaded` writes the cached event name / organization / logo into `.brand-name`, `.ticket-head` and `<title>` to avoid flicker. `404.html` has a smaller inline script (theme only). `script.js` then runs `loadTheme()` + `listenForSystemTheme()` immediately and `loadPublicConfig()` + page init on `DOMContentLoaded`.
 - **Authentication:** `protectPage` → if a valid unexpired `sessionStorage.jwt` exists, show the page (after the "Welcome back" modal if the navigation was a reload); otherwise show the login overlay → `POST /login` → store `access_token` → page init. Staff calls use `authFetch`; a 401 clears the token and reloads. Any failed login response (including 429/500) shows the same "password isn't right" message.
 - **Registration:** `register.html` form (`name` + dynamic custom inputs) → `initRegistrationPage` builds `{name, extra_data}` (checkbox → boolean, others → string) → `POST /register` → `{token, qr_code_url}` → ticket shows `<img src="/qr/<token>">`, the token text and a download link → `GET /qr/{token}`. Typing again after issue resets the ticket.
-- **Scan:** `protectPage(initScannerPage)` → wait for `Html5Qrcode` (CDN) → camera (`environment`, fallback `user`) → decoded text → `verifyToken` (ignores repeats: 1.8 s lock, 1.6 s same-token guard) → `POST /verify` → `VALID|INVALID|USED` → `playScannerFeedback` + `setScanStatus`.
+- **Scan:** `protectPage(initScannerPage)` → wait for `Html5Qrcode` (CDN) → camera (`environment`, fallback `user`) → decoded text → `verifyToken` (ignored while a request or countdown is running) → `POST /verify` → `VALID|INVALID|USED` → `playScannerFeedback` + `setScanStatus` → `holdScanner` counts down `cooldown_seconds` (2 s if 0 or the request fails; a 429 waits `Retry-After` silently).
 - **Dashboard:** `loadGuests` fetches `GET /guests` (auth) and `GET /public-config` in parallel → `adminFields`, `adminSearchField` → `renderGuests` builds columns: Name + configured fields (columns of type `tel` display a stored 10-digit number as `+91 <number>` through `formatPhoneWithCountryCode`; stored data, search and the Edit form stay the raw digits) + any extra keys found in the data + Status / QR / Registered / Entered / Actions. Actions (each result shows a toast; Undo and Delete first ask `showConfirmDialog`): Enter (`/manual-entry/{id}`), Undo (`/reset-entry/{id}`), Edit (`PUT /guest/{id}`), WhatsApp (`https://wa.me/<phone>?text=…` with an absolute `/qr/<token>` link), Delete (`DELETE /guest/{id}`), Export (`GET /export-json`), Import (`window.prompt` A/R/C, then `showConfirmDialog` for REPLACE → `POST /import-json`).
 - **Settings:** `initSettingsPage` → `GET /api/settings` → `populateSettingsForm` → edits (dirty tracking, live theme/brand preview) → custom fields are managed separately: Add / Edit open a popup, Save asks for confirmation, Remove asks for confirmation, and each confirmed change is saved at once with `persistCustomFields` (fresh `GET /api/settings`, change applied to that list, `PUT /api/settings` with the other settings exactly as stored, so unsaved edits elsewhere in the form are not saved) → the "Save settings" bar saves the remaining settings with `PUT /api/settings` after a ≥1-unique check → `clean_settings` → response replaces `appConfig` → `applyAppConfig`. Other devices pick the change up on their next `/public-config` fetch.
 
@@ -349,6 +354,7 @@ uvicorn backend.main:app --reload
 | `DATABASE_URL environment variable is not set.` at startup | Not set in the shell/host **or** the project-root `.env` (empty or misspelled). A variable already set in the environment, even empty, is not overridden by `.env`. |
 | `ADMIN_PASSWORD … not set` / `JWT_SECRET_KEY must be set … at least 32 characters` | Set them in `.env` or the host environment (§5). |
 | `ValueError` near `REGISTER_RATE_LIMIT` | The value is not an integer (empty falls back to 60). |
+| `ValueError` near `SCAN_COOLDOWN_SECONDS` | The value is not a whole number. |
 | `ModuleNotFoundError: psycopg2` / DB driver errors | Install `psycopg2-binary`; `database.py` always uses `postgresql+psycopg2`. |
 | Login always "isn't right" | Wrong `ADMIN_PASSWORD`; also shown for 429/500. After 10 failures wait up to 5 min (per IP). |
 | Constantly returned to login | JWT expired (8 h), `JWT_SECRET_KEY` changed, or sessionStorage cleared; any 401 clears the token. |
@@ -372,7 +378,7 @@ uvicorn backend.main:app --reload
 | L-2 | `@app.exception_handler(404)` returns the HTML 404 page for **all** 404s, including API `HTTPException(404)` (`/qr/<bad>`, record not found). | `custom_404_handler` |
 | L-3 | Import REPLACE writes `app_settings` from the file without `clean_settings`; explicit `id`s are inserted, which on PostgreSQL does not advance the id sequence (possible later duplicate-key errors). ADD mode does not enforce custom-field uniqueness. | `import_json_backup` |
 | L-4 | `created_at` / `entry_at` are naive server-local times, but `formatDate` appends `Z` (treats them as UTC). Correct only if the server runs in UTC. | `models.py`, `formatDate` |
-| L-5 | `_register_lock` and the rate limiters are in-process; multiple workers/instances lose the guarantees (duplicate unique values possible; limits multiply). | `main.py`, `auth.py` |
+| L-5 | `_register_lock`, the rate limiters and the scan gap are in-process; multiple workers/instances lose the guarantees (duplicate unique values possible; limits multiply). | `main.py`, `auth.py` |
 | L-6 | `_register_guest` and `edit_guest` load all guests to check uniqueness (O(n) per request); `/guests` has no pagination. | `main.py` |
 | L-7 | Nothing writes `localStorage.theme`; `loadTheme()` applies "system" first, then `applyAppConfig` applies the saved theme (possible brief flash). The OS-theme listener re-applies "system" even if light/dark is configured. | `script.js` theme section |
 | L-8 | Dashboard buttons read "Import" / "Export" in `admin.html` but JS resets them to "Import JSON" / "Export JSON" after first use. | `admin.html`, `initAdminPage` |
