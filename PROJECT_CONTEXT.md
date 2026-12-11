@@ -27,7 +27,7 @@ Locate code by **function name** (`grep -n "name" file`), not by line number.
 - **Purpose:** event entry management. Attendees self-register on a public page and receive a unique single-use QR pass. Staff (one shared admin password) scan passes at the gate, manage the guest list (manual check-in, undo, edit, delete, WhatsApp share, JSON backup/restore) and configure event details, branding, registration fields and scanner feedback.
 - **Architecture:** one FastAPI process serves the JSON API, the HTML pages and the static frontend (same origin). No frontend build step.
 - **Users:** public (Home, Register); staff (Scanner, Dashboard, Settings).
-- **Built-in defaults:** event name "Annual College Fest 2026", organization "Your College Name", UI brand fallback "Entry Desk"; all overridden by saved settings.
+- **Built-in defaults:** event name "Annual Event 2026", organization "Your Organization", UI brand fallback "Entry Desk"; all overridden by saved settings.
 
 ---
 
@@ -67,7 +67,7 @@ Locate code by **function name** (`grep -n "name" file`), not by line number.
 │   ├── main.py         # app, routes, settings logic, validation, import/export, schema patching
 │   ├── auth.py         # admin password check, JWT, bearer dependency, rate limiter, client IP
 │   ├── database.py     # engine, SessionLocal, Base, get_db
-│   ├── models.py       # Student, AppSettings
+│   ├── models.py       # Guest, AppSettings
 │   ├── schemas.py      # Pydantic request/response models
 │   └── utils.py        # token generation/validation, QR PNG generation
 └── frontend/           # served at /static/* and through explicit page routes
@@ -90,7 +90,7 @@ Not in the repo: `.env`/`.env.example`, tests, Dockerfile, deployment config, CI
 
 Engine is set by `DATABASE_URL`; the code targets **PostgreSQL**. `ensure_database_schema()` also has SQLite branches (SQLite is unverified).
 
-### Table `students` (model `Student`)
+### Table `guests` (model `Guest`)
 | Column | Type | Notes |
 |---|---|---|
 | id | Integer PK, indexed | |
@@ -105,7 +105,7 @@ Engine is set by `DATABASE_URL`; the code targets **PostgreSQL**. `ensure_databa
 Singleton row `id=1`; `config` (JSON, NOT NULL) holds the settings object.
 
 ### Schema management
-`Base.metadata.create_all` creates missing tables at import of `main.py`. `ensure_database_schema()` then patches in place on every startup: adds `entry_at` / `extra_data` if missing, backfills NULL `extra_data` with `{}`, and drops the legacy `roll_no` / `course` / `contact` columns (and the `ix_students_roll_no` index) from older databases (a failure only logs a warning). There is no migration tool; any other schema change must be added there or applied manually.
+At import of `main.py`, `rename_legacy_students_table()` first renames a `students` table from older releases to `guests` (and recreates its `id` / `token` indexes under the new names); then `Base.metadata.create_all` creates missing tables and `ensure_database_schema()` patches in place on every startup: adds `entry_at` / `extra_data` if missing, backfills NULL `extra_data` with `{}`, and drops the legacy `roll_no` / `course` / `contact` columns (and the `ix_students_roll_no` index) from older databases (a failure only logs a warning). There is no migration tool; any other schema change must be added there or applied manually.
 
 ### Settings object (`app_settings.config`)
 Keys (all defined in `DEFAULT_SETTINGS`): `event_name`, `organization_name`, `event_date`, `event_location`, `event_description`, `logo_url`, `brand_color`, `theme` (`system|light|dark`), `registration_open`, `scanner_sound`, `scanner_vibration`, `custom_fields` (list), `search_field` (computed). `get_settings` returns only these keys (unknown keys stored in old rows are dropped on read).
@@ -115,7 +115,7 @@ Keys (all defined in `DEFAULT_SETTINGS`): `event_name`, `organization_name`, `ev
 - `label` (required, ≤80), `type` ∈ `text,email,tel,number,select,textarea,date,url,checkbox` (unknown → `text`), `required`, `unique`, `search`, `placeholder` (≤160), `help_text` (≤250).
 - `options`: select only; ≤30 unique items, ≤100 chars each; select needs ≥1.
 - `min_length` (0–500), `max_length` (1–5000, default 250; min ≤ max), `min` / `max` (numbers or null; min ≤ max), `pattern` (≤200 chars, must compile; applied as a full-string match, see *Pattern presets* below), `width` ∈ `full,half,third`.
-- **Phone type (`tel`):** always exactly 10 digits. `clean_settings` forces `min_length=10`, `max_length=10` and `pattern="[0-9]+"` for every `tel` field whatever the payload contains, so registration and edit validation (which already use these properties) enforce it. Numbers are stored as the plain 10 digits; `+91` is only added for display (see Dashboard). Entry is digits-only: the registration input and the dashboard Edit input (`limitToPhoneDigits`) strip non-digits, cap at 10 and drop a pasted `+91` / leading `0`; `_register_student` and `edit_student` additionally reject any `tel` value that is not exactly 10 digits (`<label> must be exactly 10 digits.`), including for fields saved before the rule. Fields saved before this rule keep their stored limits until they are saved again in Settings.
+- **Phone type (`tel`):** always exactly 10 digits. `clean_settings` forces `min_length=10`, `max_length=10` and `pattern="[0-9]+"` for every `tel` field whatever the payload contains, so registration and edit validation (which already use these properties) enforce it. Numbers are stored as the plain 10 digits; `+91` is only added for display (see Dashboard). Entry is digits-only: the registration input and the dashboard Edit input (`limitToPhoneDigits`) strip non-digits, cap at 10 and drop a pasted `+91` / leading `0`; `_register_guest` and `edit_guest` additionally reject any `tel` value that is not exactly 10 digits (`<label> must be exactly 10 digits.`), including for fields saved before the rule. Fields saved before this rule keep their stored limits until they are saved again in Settings.
 - Max 30 fields.
 - **Pattern presets (frontend only):** the Add / Edit popup offers *Quick Select Patterns* buttons that write a regular expression into the normal `pattern` property. No separate API field or database column exists; the saved value is just the regex string. Presets (`PATTERN_PRESETS` in `script.js`): `0-9` → `[0-9]+`, `A-Z` → `[A-Z]+`, `a-z` → `[a-z]+`, `A-Z & a-z` → `[A-Za-z]+`, `0-9 & A-Z` → `[0-9A-Z]+`, `0-9 & a-z` → `[0-9a-z]+`, `A-Z & a-z & 0-9` → `[A-Za-z0-9]+`, `Numbers + Letters + _` → `[A-Za-z0-9_]+`, `Numbers + Letters + -` → `[A-Za-z0-9\-]+`, `Numbers + Letters + _ -` → `[A-Za-z0-9_\-]+`, `Email Characters` → `[A-Za-z0-9._%+\-@]+`. Hyphens are escaped (`\-`) so the same string is valid in the browser's HTML `pattern` attribute (which compiles with the `v` flag) and in Python `re.fullmatch`.
 - **Search rules:** if any custom field exists, at least one must be `unique`; at most one may be `search`+`unique`. `search_field` is that key, else the first unique field; every other field gets `search=false`. No custom fields → `search_field=""`.
@@ -172,27 +172,27 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | PUT `/api/settings` | Admin | `update_settings` | JSON object (unknown keys ignored) | cleaned settings, saved to `app_settings` id=1 | 400 from `clean_settings` |
 | POST `/login` | Public | `login` | `{password}` | `{access_token, token_type:"bearer"}` | 401 wrong password; 429 too many failures; 500 if env missing |
 | GET `/qr/{token}` | Public | `get_qr` | path token | PNG (`Cache-Control: private, no-store`) | 404 if token fails `is_valid_token`; does **not** check the DB |
-| POST `/register` | Public | `register_student` → `_register_student` | `{name, extra_data:{}}` | 201 `{message, token, qr_code_url:"/qr/<token>"}` | 403 closed; 400 validation/duplicate; 429 rate limit |
+| POST `/register` | Public | `register_guest` → `_register_guest` | `{name, extra_data:{}}` | 201 `{message, token, qr_code_url:"/qr/<token>"}` | 403 closed; 400 validation/duplicate; 429 rate limit |
 | POST `/verify` | Admin | `verify_qr` | `{token}` (1–20 chars) | `{status: VALID\|INVALID\|USED, message}` (HTTP 200 for all) | atomic `UPDATE … WHERE token=? AND is_used=false`, sets `entry_at` |
-| POST `/manual-entry/{student_id}` | Admin | `manual_entry` | – | `{status: VALID\|USED, message, entry_at}` | 404 |
-| POST `/reset-entry/{student_id}` | Admin | `reset_entry` | – | `{message, entry_at:null}` | 404 |
-| GET `/students` | Admin | `get_students` | – | list of students, newest first (includes `token`, `extra_data`) | no pagination |
+| POST `/manual-entry/{guest_id}` | Admin | `manual_entry` | – | `{status: VALID\|USED, message, entry_at}` | 404 |
+| POST `/reset-entry/{guest_id}` | Admin | `reset_entry` | – | `{message, entry_at:null}` | 404 |
+| GET `/guests` | Admin | `get_guests` | – | list of guests, newest first (includes `token`, `extra_data`) | no pagination |
 | GET `/export-json` | Admin | `export_json_backup` | – | download `qr_entry_system_backup.json` (raw stored values, no `+91`, so it re-imports unchanged) | format below |
 | POST `/import-json` | Admin | `import_json_backup` | multipart `file` (.json) + `mode` = `add`\|`replace` | `{message, imported, skipped, settings_imported}` | 400 invalid; 413 too large |
-| PUT `/student/{student_id}` | Admin | `edit_student` | `{name, extra_data}` | updated student | 400/404/500 |
-| DELETE `/student/{student_id}` | Admin | `delete_student` | – | `{message}` | 404/500 |
+| PUT `/guest/{guest_id}` | Admin | `edit_guest` | `{name, extra_data}` | updated guest | 400/404/500 |
+| DELETE `/guest/{guest_id}` | Admin | `delete_guest` | – | `{message}` | 404/500 |
 | GET `/static/*` | Public | `StaticFiles` mount | – | everything in `frontend/` | |
 | any 404 | – | `custom_404_handler` | – | `404.html` (status 404) | also replaces JSON 404s from API handlers |
 
 `/docs`, `/redoc`, `/openapi.json` are not disabled in code.
 
-**Backup format** (`/export-json`): `{"format":"qr-entry-system-backup","version":1,"exported_at":ISO,"data":{"students":[{id,name,token,is_used,created_at,entry_at,extra_data}],"app_settings":{…}}}`.
+**Backup format** (`/export-json`): `{"format":"qr-entry-system-backup","version":1,"exported_at":ISO,"data":{"guests":[{id,name,token,is_used,created_at,entry_at,extra_data}],"app_settings":{…}}}`.
 
-**Import accepts** that format (version must be 1), or `{"students":[…]}` / `{"data":[…]}` (+ optional `app_settings`), or a bare array. Per record: `name` required (≤120); extra top-level keys are folded into `extra_data`; missing `token` → generated; invalid or duplicate token → 400; `is_used` strings `true/1/yes/used`; used without `entry_at` → `entry_at=created_at`; unused → `entry_at=None`.
+**Import accepts** that format (version must be 1), or `{"guests":[…]}` / `{"data":[…]}` (+ optional `app_settings`), or a bare array. Per record: `name` required (≤120); extra top-level keys are folded into `extra_data`; missing `token` → generated; invalid or duplicate token → 400; `is_used` strings `true/1/yes/used`; used without `entry_at` → `entry_at=created_at`; unused → `entry_at=None`.
 - **ADD:** skips tokens already in the DB, drops `id`, keeps current settings.
-- **REPLACE:** deletes all students, inserts file records (with their `id`s), overwrites settings if present.
+- **REPLACE:** deletes all guests, inserts file records (with their `id`s), overwrites settings if present.
 
-**Pydantic models** (`schemas.py`): `LoginRequest{password}`, `LoginResponse{access_token,token_type}`, `RegisterStudentRequest{name(1–120),extra_data}`, `RegisterStudentResponse{message,token,qr_code_url}`, `VerifyQRRequest{token(1–20)}`, `VerifyQRResponse{status,message}`, `EntryActionResponse{status,message,entry_at}`, `ResetEntryResponse{message,entry_at}`, `StudentResponse{id,name,token,is_used,created_at,entry_at,extra_data}`. Extra request fields are ignored.
+**Pydantic models** (`schemas.py`): `LoginRequest{password}`, `LoginResponse{access_token,token_type}`, `RegisterGuestRequest{name(1–120),extra_data}`, `RegisterGuestResponse{message,token,qr_code_url}`, `VerifyQRRequest{token(1–20)}`, `VerifyQRResponse{status,message}`, `EntryActionResponse{status,message,entry_at}`, `ResetEntryResponse{message,entry_at}`, `GuestResponse{id,name,token,is_used,created_at,entry_at,extra_data}`. Extra request fields are ignored.
 
 ---
 
@@ -200,31 +200,31 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 | Function / object | File | Purpose | Used by |
 |---|---|---|---|
-| `sanitize_input(value, field_name)` | main.py | strip; reject empty (400) | `_register_student`, `verify_qr` |
+| `sanitize_input(value, field_name)` | main.py | strip; reject empty (400) | `_register_guest`, `verify_qr` |
 | `ensure_database_schema()` | main.py | startup schema patch (§4) | module import |
 | `DEFAULT_SETTINGS` | main.py | settings defaults and the set of valid keys | `get_settings`, `clean_settings` |
-| `get_settings(db)` | main.py | load row id=1 (create if missing), merge known keys over defaults | `public_config`, `read_settings`, `_register_student`, `edit_student` |
+| `get_settings(db)` | main.py | load row id=1 (create if missing), merge known keys over defaults | `public_config`, `read_settings`, `_register_guest`, `edit_guest` |
 | `clean_settings(payload)` | main.py | validate/normalise all settings, custom fields, logo URL (local `/path` or http(s)), hex colour, search-field rules | `update_settings` |
 | `security_middleware` | main.py | body-size guard + security headers | every request |
 | `custom_404_handler` | main.py | serves `404.html` | all 404s |
-| `register_student` / `_register_student` | main.py | rate limit + process-wide `_register_lock`; validate against `custom_fields`; generate unique token; insert | `/register` |
+| `register_guest` / `_register_guest` | main.py | rate limit + process-wide `_register_lock`; validate against `custom_fields`; generate unique token; insert | `/register` |
 | `verify_qr` | main.py | atomic check-in by token | `/verify` |
 | `manual_entry`, `reset_entry` | main.py | set / clear `is_used` and `entry_at` | dashboard |
-| `edit_student` | main.py | merge and validate `extra_data`, update name | dashboard Edit modal |
-| `delete_student` | main.py | delete row | dashboard |
+| `edit_guest` | main.py | merge and validate `extra_data`, update name | dashboard Edit modal |
+| `delete_guest` | main.py | delete row | dashboard |
 | `export_json_backup`, `import_json_backup` | main.py | backup / restore | dashboard Export / Import |
 | `validate_auth_config()` | auth.py | fail fast on missing or weak secrets | main.py startup |
 | `verify_admin_password(pw)` | auth.py | constant-time compare (bytes) | `login` |
 | `create_access_token()` | auth.py | JWT (8 h) | `login` |
 | `require_admin` | auth.py | Bearer dependency; 401 on missing/invalid/expired | all Admin routes |
-| `client_ip(request)` | auth.py | client IP for limiters (honours `TRUST_PROXY`) | `login`, `register_student` |
+| `client_ip(request)` | auth.py | client IP for limiters (honours `TRUST_PROXY`) | `login`, `register_guest` |
 | `AttemptLimiter` (`blocked_for`, `record`, `hit`, `clear`) | auth.py | sliding-window limiter, max 10,000 keys, thread-locked | `login_limiter`, `register_limiter` |
 | `get_db()` | database.py | request-scoped session dependency | all DB routes |
 | `is_valid_token(t)` | utils.py | regex `[A-Za-z0-9_-]{1,20}` | `get_qr`, `verify_qr`, import |
 | `generate_token(min=10,max=15)` | utils.py | `secrets`-based `A-Z0-9` token | register, import |
 | `generate_qr_image(token)` | utils.py | PNG BytesIO (version 1 fit, ECC-M, box 10, border 4) of the raw token | `get_qr` |
 
-**Validation order in `_register_student`:** registration open → name → keep only configured keys → per field: required → checkbox handling → skip if empty → length → pattern → email regex → select membership → number (+ min/max) → unique (case-insensitive, scans all students) → store as string. `edit_student` applies the same checks (merging into existing `extra_data`, excluding the edited row from the uniqueness scan).
+**Validation order in `_register_guest`:** registration open → name → keep only configured keys → per field: required → checkbox handling → skip if empty → length → pattern → email regex → select membership → number (+ min/max) → unique (case-insensitive, scans all guests) → store as string. `edit_guest` applies the same checks (merging into existing `extra_data`, excluding the edited row from the uniqueness scan).
 
 ---
 
@@ -238,7 +238,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `decodeJwtPayload`, `isTokenExpired` | client-side expiry check (no signature check) |
 | `wasPageRefreshed` | detects reload → "Welcome back" modal |
 | `authFetch(url, opts)` | adds Bearer; on 401 clears the token and reloads |
-| `setMessage`, `escapeHtml`, `setButtonLoading`, `parseJsonResponse`, `formatDate`, `buildStudentQrUrl` | UI/format helpers (`parseJsonResponse` throws `Error(detail)`) |
+| `setMessage`, `escapeHtml`, `setButtonLoading`, `parseJsonResponse`, `formatDate`, `buildGuestQrUrl` | UI/format helpers (`parseJsonResponse` throws `Error(detail)`) |
 | `playToneSequence`, `vibratePattern`, `playScannerFeedback(status)` | scan sound / vibration per VALID / USED / other, honouring `scanner_sound` / `scanner_vibration` |
 | `enableSessionLockButtons` | `[data-lock-session]` buttons clear the token and reload |
 | `showSessionContinueModal` | Continue / Log out after a refresh |
@@ -261,8 +261,8 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `initRegistrationPage` | submit → POST `/register`; shows ticket QR and download link |
 | `setCameraCardStatus`, `setScanStatus` | scanner status UI |
 | `initScannerPage` | html5-qrcode start / switch camera; inner `verifyToken` (POST `/verify`), `startScanner`, `waitForScannerLibrary` |
-| `studentFieldValue`, `renderStudents`, `updateAdminStats`, `setActiveFilterButton` | dashboard table (dynamic columns) and stats |
-| `initAdminPage` | builds the Edit modal (inner `openEditEntry`, `closeEditEntry`); `loadStudents`, `updateStudentState`; table click handler (WhatsApp share / Edit / Enter / Undo / Delete); import (prompt A/R/C) and export handlers |
+| `guestFieldValue`, `renderGuests`, `updateAdminStats`, `setActiveFilterButton` | dashboard table (dynamic columns) and stats |
+| `initAdminPage` | builds the Edit modal (inner `openEditEntry`, `closeEditEntry`); `loadGuests`, `updateGuestState`; table click handler (WhatsApp share / Edit / Enter / Undo / Delete); import (prompt A/R/C) and export handlers |
 | `getSystemTheme`, `applyTheme`, `loadTheme`, `listenForSystemTheme` | theme resolution via `html[data-theme]` |
 | `DOMContentLoaded` listener | `enableSessionLockButtons()`, `await loadPublicConfig()`, then dispatch by `page` (registration → `initRegistrationPage`; scanner/admin/settings → `protectPage(init…)`; home/notfound → nothing more) |
 
@@ -275,34 +275,34 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 - **Authentication:** `protectPage` → if a valid unexpired `sessionStorage.jwt` exists, show the page (after the "Welcome back" modal if the navigation was a reload); otherwise show the login overlay → `POST /login` → store `access_token` → page init. Staff calls use `authFetch`; a 401 clears the token and reloads. Any failed login response (including 429/500) shows the same "password isn't right" message.
 - **Registration:** `register.html` form (`name` + dynamic custom inputs) → `initRegistrationPage` builds `{name, extra_data}` (checkbox → boolean, others → string) → `POST /register` → `{token, qr_code_url}` → ticket shows `<img src="/qr/<token>">`, the token text and a download link → `GET /qr/{token}`. Typing again after issue resets the ticket.
 - **Scan:** `protectPage(initScannerPage)` → wait for `Html5Qrcode` (CDN) → camera (`environment`, fallback `user`) → decoded text → `verifyToken` (ignores repeats: 1.8 s lock, 1.6 s same-token guard) → `POST /verify` → `VALID|INVALID|USED` → `playScannerFeedback` + `setScanStatus`.
-- **Dashboard:** `loadStudents` fetches `GET /students` (auth) and `GET /public-config` in parallel → `adminFields`, `adminSearchField` → `renderStudents` builds columns: Name + configured fields (columns of type `tel` display a stored 10-digit number as `+91 <number>` through `formatPhoneWithCountryCode`; stored data, search and the Edit form stay the raw digits) + any extra keys found in the data + Status / QR / Registered / Entered / Actions. Actions: Enter (`/manual-entry/{id}`), Undo (`/reset-entry/{id}`), Edit (`PUT /student/{id}`), WhatsApp (`https://wa.me/<phone>?text=…` with an absolute `/qr/<token>` link), Delete (`DELETE /student/{id}`), Export (`GET /export-json`), Import (`window.prompt` A/R/C → `POST /import-json`).
+- **Dashboard:** `loadGuests` fetches `GET /guests` (auth) and `GET /public-config` in parallel → `adminFields`, `adminSearchField` → `renderGuests` builds columns: Name + configured fields (columns of type `tel` display a stored 10-digit number as `+91 <number>` through `formatPhoneWithCountryCode`; stored data, search and the Edit form stay the raw digits) + any extra keys found in the data + Status / QR / Registered / Entered / Actions. Actions: Enter (`/manual-entry/{id}`), Undo (`/reset-entry/{id}`), Edit (`PUT /guest/{id}`), WhatsApp (`https://wa.me/<phone>?text=…` with an absolute `/qr/<token>` link), Delete (`DELETE /guest/{id}`), Export (`GET /export-json`), Import (`window.prompt` A/R/C → `POST /import-json`).
 - **Settings:** `initSettingsPage` → `GET /api/settings` → `populateSettingsForm` → edits (dirty tracking, live theme/brand preview) → custom fields are managed separately: Add / Edit open a popup, Save asks for confirmation, Remove asks for confirmation, and each confirmed change is saved at once with `persistCustomFields` (fresh `GET /api/settings`, change applied to that list, `PUT /api/settings` with the other settings exactly as stored, so unsaved edits elsewhere in the form are not saved) → the "Save settings" bar saves the remaining settings with `PUT /api/settings` after a ≥1-unique check → `clean_settings` → response replaces `appConfig` → `applyAppConfig`. Other devices pick the change up on their next `/public-config` fetch.
 
 ### 9.2 Coupling rules (change both sides together)
 - **Setting key:** `DEFAULT_SETTINGS` + `clean_settings` (+ the `public_config` key tuple if public) in `main.py`; `settingsSnapshot` / `populateSettingsForm` / the `settings.html` control (`name=` equals the key) in the frontend.
-- **Custom-field property:** `clean_settings`, `_register_student`, `edit_student`; `customFieldEditorRow`, `settingsSnapshot`, `renderCustomRegistrationFields`, `openEditEntry`.
-- **Student output field:** `StudentResponse`, `models.Student`, `ensure_database_schema`, export/import, `renderStudents`.
-- **Token format:** `utils.generate_token`, `utils.is_valid_token`, `VerifyQRRequest.max_length`, `Student.token` length (20).
+- **Custom-field property:** `clean_settings`, `_register_guest`, `edit_guest`; `customFieldEditorRow`, `settingsSnapshot`, `renderCustomRegistrationFields`, `openEditEntry`.
+- **Guest output field:** `GuestResponse`, `models.Guest`, `ensure_database_schema`, export/import, `renderGuests`.
+- **Token format:** `utils.generate_token`, `utils.is_valid_token`, `VerifyQRRequest.max_length`, `Guest.token` length (20).
 
 ### 9.3 Feature → code map
 | Feature | Backend | Frontend |
 |---|---|---|
 | Staff login / session | `auth.py`, `login` | `protectPage`, `authFetch`, `showSessionContinueModal`, `enableSessionLockButtons`, login overlay in scanner/admin/settings HTML |
 | Rate limiting | `AttemptLimiter`, `login_limiter`, `register_limiter`, `client_ip` | – |
-| Public registration | `register_student`, `_register_student`, `RegisterStudentRequest/Response` | `register.html`, `initRegistrationPage`, `renderCustomRegistrationFields` |
+| Public registration | `register_guest`, `_register_guest`, `RegisterGuestRequest/Response` | `register.html`, `initRegistrationPage`, `renderCustomRegistrationFields` |
 | Custom registration fields | `clean_settings` | `settings.html`, `customFieldEditorRow`, `renderCustomFieldList`, `openCustomFieldModal`, `removeCustomField`, `persistCustomFields`, `showConfirmDialog`, `initSettingsPage` |
-| Unique / searchable field | `clean_settings`, `_register_student`, `edit_student` | `renderStudents`, `studentFieldValue`, `loadStudents` |
-| QR generation / download | `generate_qr_image`, `get_qr` | `initRegistrationPage`, `buildStudentQrUrl` |
+| Unique / searchable field | `clean_settings`, `_register_guest`, `edit_guest` | `renderGuests`, `guestFieldValue`, `loadGuests` |
+| QR generation / download | `generate_qr_image`, `get_qr` | `initRegistrationPage`, `buildGuestQrUrl` |
 | Scanning and verification | `verify_qr` | `scanner.html`, `initScannerPage`, `setScanStatus`, `playScannerFeedback` |
 | Manual check-in / undo | `manual_entry`, `reset_entry` | `initAdminPage` table handler |
-| Edit / delete entry | `edit_student`, `delete_student` | `openEditEntry`, edit form submit, delete handler |
-| Dashboard table, stats, search, filters | `get_students` | `renderStudents`, `updateAdminStats`, `setActiveFilterButton`, `loadStudents` |
+| Edit / delete entry | `edit_guest`, `delete_guest` | `openEditEntry`, edit form submit, delete handler |
+| Dashboard table, stats, search, filters | `get_guests` | `renderGuests`, `updateAdminStats`, `setActiveFilterButton`, `loadGuests` |
 | WhatsApp share | – | share branch in the `initAdminPage` click handler |
 | JSON backup / restore | `export_json_backup`, `import_json_backup` | `initAdminPage` import/export handlers; buttons in `admin.html` |
 | Event settings (name, date, location, description, logo) | `get_settings`, `clean_settings`, `/api/settings`, `/public-config` | `settings.html`, `initSettingsPage`, `applyAppConfig`, `loadPublicConfig` |
 | Brand colour | `clean_settings` (hex) | `applyBrandColor`, `style.css` `--brand*`, head bootstrap scripts |
 | Theme light / dark / system | `clean_settings` (`theme`) | `applyTheme`, `loadTheme`, `listenForSystemTheme`, `style.css` `html[data-theme="dark"]` |
-| Open / close registration | `registration_open`, `_register_student` (403) | `applyAppConfig` (disables the form) |
+| Open / close registration | `registration_open`, `_register_guest` (403) | `applyAppConfig` (disables the form) |
 | Scanner sound / vibration | `scanner_sound`, `scanner_vibration` settings | `playScannerFeedback` |
 | Security headers / body limit / CORS | `security_middleware`, CORS block in `main.py` | – |
 | Static pages and 404 | page routes, `custom_404_handler`, `/static` mount | `404.html`, `index.html` |
@@ -314,7 +314,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 - **Protected pages:** `#loginOverlay`, `#authForm`, `#authPassword`, `#authError`, `#mainContent`, `[data-lock-session]`.
 - **register.html:** `#registrationForm` (input `name="name"`, placeholder "Enter Your Name"), `#registrationSubmit`, `#registrationMessage`, `#registrationResult` (`data-state` empty/issued), `#qrImage`, `#ticketName`, `#resultToken`, `#downloadQrButton`.
 - **scanner.html:** `#cameraPill`, `#switchCameraButton`, `#scannerViewport`, `#scannerHint`, `#scanStatus`, `#scanTitle`, `#scanMessage`, `.scanner-panel`.
-- **admin.html:** `#importJsonInput`, `#importJsonButton`, `#downloadJsonButton`, `#refreshStudents`, `#statTotal`, `#statUsed`, `#statRemaining`, `#statPercent`, `#statProgress`, `#searchRoll`, `.filter-chip[data-filter]`, `#adminMessage`, `#studentsTableHead`, `#studentsTableBody`. The Edit modal (`#editEntryOverlay` etc.) is created by JS.
+- **admin.html:** `#importJsonInput`, `#importJsonButton`, `#downloadJsonButton`, `#refreshGuests`, `#statTotal`, `#statUsed`, `#statRemaining`, `#statPercent`, `#statProgress`, `#searchRoll`, `.filter-chip[data-filter]`, `#adminMessage`, `#guestsTableHead`, `#guestsTableBody`. The Edit modal (`#editEntryOverlay` etc.) is created by JS.
 - **settings.html:** `#settingsForm` (controls named `event_name, organization_name, event_date, event_location, event_description, logo_url, theme, brand_color, registration_open, scanner_sound, scanner_vibration`), `#customFieldsEditor` (list of label + Edit + Remove rows), `#addCustomField`, `#customFieldCount`, `#discardSettingsButton`, `#saveSettingsButton`, `#settingsMessage`, `#settingsDirtyLabel`, `#saveBarTitle`, `#saveBarHint`, `#brandColorValue`, `#summaryEventName`, `#summaryEventMeta`, `#summaryRegistration`, `#summaryFields`, `#summarySound`, `#summaryVibration`.
 
 ---
@@ -362,6 +362,7 @@ uvicorn backend.main:app --reload
 ## 12. Legacy compatibility (kept on purpose)
 
 - The old built-in `roll_no` / `course` / `contact` columns no longer exist: they are not in the model, API responses or exports, and `ensure_database_schema` drops them from older databases (values they held are not migrated; use custom fields).
+- The table was called `students` in older releases; it is renamed to `guests` automatically on startup. Import accepts older backups whose list is under `data.students` (or a top-level `students` key) as well as `guests`.
 - Import still accepts backups from older releases: the `roll_no` / `course` / `contact` keys in their records are ignored (listed in `reserved` so they are not copied into `extra_data`).
 
 ---
@@ -375,13 +376,13 @@ uvicorn backend.main:app --reload
 | L-3 | Import REPLACE writes `app_settings` from the file without `clean_settings`; explicit `id`s are inserted, which on PostgreSQL does not advance the id sequence (possible later duplicate-key errors). ADD mode does not enforce custom-field uniqueness. | `import_json_backup` |
 | L-4 | `created_at` / `entry_at` are naive server-local times, but `formatDate` appends `Z` (treats them as UTC). Correct only if the server runs in UTC. | `models.py`, `formatDate` |
 | L-5 | `_register_lock` and the rate limiters are in-process; multiple workers/instances lose the guarantees (duplicate unique values possible; limits multiply). | `main.py`, `auth.py` |
-| L-6 | `_register_student` and `edit_student` load all students to check uniqueness (O(n) per request); `/students` has no pagination. | `main.py` |
+| L-6 | `_register_guest` and `edit_guest` load all guests to check uniqueness (O(n) per request); `/guests` has no pagination. | `main.py` |
 | L-7 | Nothing writes `localStorage.theme`; `loadTheme()` applies "system" first, then `applyAppConfig` applies the saved theme (possible brief flash). The OS-theme listener re-applies "system" even if light/dark is configured. | `script.js` theme section |
 | L-8 | Dashboard buttons read "Import" / "Export" in `admin.html` but JS resets them to "Import JSON" / "Export JSON" after first use. | `admin.html`, `initAdminPage` |
 | L-9 | Login UI shows the same error for any failure (wrong password, rate limit, server misconfiguration). | `protectPage` |
 | L-10 | External dependencies without fallback: unpkg `html5-qrcode` (no SRI; `waitForScannerLibrary` retries forever with no user message) and the Google Fonts `@import`. | `scanner.html`, `script.js`, `style.css` |
-| L-11 | Single shared plaintext env password; JWT in `sessionStorage` (readable by any XSS); no server-side logout/revocation; `/students` and the share button expose raw tokens to staff. | `auth.py`, `script.js` |
-| L-12 | `class Config: orm_mode = True` is Pydantic v1 syntax; Pydantic v2 warns and maps it. Pydantic is not pinned. | `StudentResponse` |
+| L-11 | Single shared plaintext env password; JWT in `sessionStorage` (readable by any XSS); no server-side logout/revocation; `/guests` and the share button expose raw tokens to staff. | `auth.py`, `script.js` |
+| L-12 | `class Config: orm_mode = True` is Pydantic v1 syntax; Pydantic v2 warns and maps it. Pydantic is not pinned. | `GuestResponse` |
 | L-13 | Dashboard load-error row uses a fixed `colspan="7"` (the table is dynamic). Closed-registration state disables `input, select, button` but not `textarea`. | `script.js` |
 | L-14 | CSP is minimal because pages use inline scripts; a strict script CSP needs refactoring. `/docs` and `/redoc` are public. | `security_middleware` |
 | L-15 | `/qr/{token}` is public and does not check DB existence; anyone who knows a token can render its QR. Tokens are random 10–15 chars. | `get_qr` |

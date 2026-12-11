@@ -1,15 +1,15 @@
 # 🎟️ QR Entry System
 
-A **FastAPI + PostgreSQL/SQLite** web application for managing student registration, QR-based entry passes, and live gate verification at college events. It provides a password-protected admin dashboard for tracking attendance in real time, plus a mobile-friendly scanner for volunteers at the gate.
+A **FastAPI + PostgreSQL/SQLite** web application for managing guest registration, QR-based entry passes, and live gate verification at any event. It provides a password-protected admin dashboard for tracking attendance in real time, plus a mobile-friendly scanner for volunteers at the gate.
 
 ## ✨ Features
 
-- **Student Registration** — Simple form with a name plus any custom fields you configure; instantly generates a unique single-use QR pass.
+- **Guest Registration** — Simple form with a name plus any custom fields you configure; instantly generates a unique single-use QR pass.
 - **Secure Token-Based QR Codes** — Each pass is tied to a randomly generated token (not personal data), created with the `qrcode` library.
 - **Live Gate Scanner** — Camera-based QR scanner (`html5-qrcode`) with camera switching, sound, and vibration feedback for VALID / USED / INVALID scans.
 - **One-Time Entry Verification** — Each QR code can only be used once; duplicate scans are automatically rejected.
-- **Admin Dashboard** — View live stats (total, used, remaining), search by roll number, filter by status, manually mark/reset entries, and delete records.
-- **JSON Backup & Restore** — Export all student records and app settings to a JSON backup, then import it in ADD or REPLACE mode.
+- **Admin Dashboard** — View live stats (total, used, remaining), search by your chosen unique field, filter by status, manually mark/reset entries, and delete records.
+- **JSON Backup & Restore** — Export all guest records and app settings to a JSON backup, then import it in ADD or REPLACE mode.
 - **Password-Protected Access** — Registration, Scanner, Admin, and Settings pages are locked behind a shared admin password (session-based).
 - **Theme Support** — Light, dark, and system-based themes, adjustable from the Settings page.
 - **Custom 404 Page** — Styled fallback page for unmatched routes.
@@ -43,7 +43,7 @@ QR-ENTRY-SYSTEM/
 │   ├── main.py               # app, routes, settings logic, validation, import/export, schema patching
 │   ├── auth.py               # admin password check, JWT, bearer dependency, rate limiter, client IP
 │   ├── database.py           # engine, SessionLocal, Base, get_db
-│   ├── models.py             # Student, AppSettings
+│   ├── models.py             # Guest, AppSettings
 │   ├── schemas.py            # Pydantic request/response models
 │   └── utils.py              # token generation/validation, QR PNG generation
 └── frontend/                 # served at /static/* and via explicit page routes
@@ -62,9 +62,9 @@ QR-ENTRY-SYSTEM/
 
 | Page | Route | Description |
 |---|---|---|
-| Registration | `/` | Register a student and generate their QR pass |
+| Registration | `/` | Register a guest and generate their QR pass |
 | Scanner | `/scanner` | Scan QR codes at the gate for entry verification |
-| Admin Dashboard | `/admin` | View, search, filter, import/export, and manage all students |
+| Admin Dashboard | `/admin` | View, search, filter, import/export, and manage all guests |
 | Settings | `/settings` | Lock the session or change the display theme |
 | 404 | any unmatched route | Custom "page not found" screen |
 
@@ -75,15 +75,15 @@ All pages except the 404 page require the admin password before content is shown
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/config` | Returns the admin password used for frontend login |
-| `POST` | `/register` | Register a new student and generate a QR token |
+| `POST` | `/register` | Register a new guest and generate a QR token |
 | `GET` | `/qr/{token}` | Returns the QR code image for a given token |
 | `POST` | `/verify` | Verify a scanned token and mark entry as used |
-| `POST` | `/manual-entry/{student_id}` | Manually mark a student as present |
-| `POST` | `/reset-entry/{student_id}` | Reset a student's entry status |
+| `POST` | `/manual-entry/{guest_id}` | Manually mark a guest as present |
+| `POST` | `/reset-entry/{guest_id}` | Reset a guest's entry status |
 | `POST` | `/login` | Authenticate with the admin password and receive a JWT |
-| `GET` | `/students` | List all registered students (admin, requires JWT) |
-| `DELETE` | `/student/{student_id}` | Delete a student record (admin, requires JWT) |
-| `GET` | `/export-json` | Export all student records and app settings as a JSON backup (admin, requires JWT) |
+| `GET` | `/guests` | List all registered guests (admin, requires JWT) |
+| `DELETE` | `/guest/{guest_id}` | Delete a guest record (admin, requires JWT) |
+| `GET` | `/export-json` | Export all guest records and app settings as a JSON backup (admin, requires JWT) |
 | `POST` | `/import-json` | Import a validated JSON backup in ADD or REPLACE mode (admin, requires JWT) |
 | `GET` | `/health` | Health check endpoint used for uptime monitoring |
 
@@ -163,7 +163,6 @@ Settings include:
 - Event name, organization, date, location, description, and logo image path/URL.
 - Theme and primary brand color.
 - Registration open/closed switch.
-- Configurable course/category options.
 - Additional custom registration fields (text, email, phone, number, or dropdown), including required fields.
 - QR scanner sound and vibration feedback toggles.
 
@@ -174,7 +173,7 @@ Settings include:
 4. Use **Add custom field** to collect extra participant information. Field keys should start with a lowercase letter and use only lowercase letters, numbers, and underscores (for example, `department`). Dropdown options are comma-separated.
 5. Click **Save settings**. New registrations will use the updated form and settings.
 
-Settings are persisted in the `app_settings` database table. Extra registration values are stored as JSON in each student's `extra_data` field and included in JSON backups. Existing student fields and records are retained. The backend enforces the registration-open switch, valid course/category choices, and required custom fields; the UI alone is not relied on for these checks.
+Settings are persisted in the `app_settings` database table. Extra registration values are stored as JSON in each guest's `extra_data` field and included in JSON backups. Existing guest fields and records are retained. The backend enforces the registration-open switch, valid course/category choices, and required custom fields; the UI alone is not relied on for these checks.
 
 The settings API is `GET /api/settings` and `PUT /api/settings` (admin-authenticated). `GET /public-config` exposes only the event settings needed by public-facing pages.
 
@@ -184,7 +183,7 @@ The settings API is `GET /api/settings` and `PUT /api/settings` (admin-authentic
 - Discard changes reloads the last saved configuration from the server.
 - Custom fields have clearer labels, unique-key validation, dropdown-option validation, a field count, and a mobile-friendly layout.
 - Theme and brand color preview update while editing; the brand button text adjusts for contrast.
-- Save errors remain visible, and settings cannot be saved if the course/category list is empty.
+- Save errors remain visible, and settings cannot be saved while a required value is invalid.
 - The backend rejects duplicate custom-field keys and dropdown fields without options instead of silently ignoring malformed fields.
 
 After replacing the project files, restart the FastAPI app and hard-refresh the browser (Ctrl+F5 on Windows/Linux) so the updated CSS and JavaScript are loaded. Existing database records and the current event settings are retained.
@@ -194,7 +193,7 @@ After replacing the project files, restart the FastAPI app and hard-refresh the 
 
 The Settings page now supports editing the built-in fields other than **Name** and configuring custom fields. Field options include input type, label, placeholder, help text, layout width, required status, uniqueness, minimum/maximum length, numeric minimum/maximum, and a custom regular-expression pattern. Dropdown options can be configured for custom fields and the Course / category field.
 
-Mark a field **Unique / no duplicates** to reject values already used by another registration. Choose **Use for student search** on one unique field to make it the dashboard's automatic search key. If no search field is explicitly chosen, the first unique field is used. The Name field is intentionally fixed.
+Mark a field **Unique / no duplicates** to reject values already used by another registration. Choose **Use for guest search** on one unique field to make it the dashboard's automatic search key. If no search field is explicitly chosen, the first unique field is used. The Name field is intentionally fixed.
 
 The backend validates field values during registration as well as the browser, so bypassing the form does not bypass the configured validation rules. Back up your database before updating the project, then test registration, duplicate handling, and dashboard search with sample records before using it at a live event.
 
@@ -203,13 +202,13 @@ The backend validates field values during registration as well as the browser, s
 - **Name is the only built-in registration field.** Add all other fields from Settings → Registration fields.
 - Each configured field can define its label/key, input type, options, required status, unique-value rule, search-field role, placeholder/help text, length/value limits, pattern, and layout width.
 - Mark one field as unique and searchable. The dashboard uses that field for search and creates table columns from the configured fields automatically.
-- Registration values for user-defined fields are stored in `students.extra_data`. The legacy `roll_no`, `course`, and `contact` columns of older databases are dropped automatically on startup.
+- Registration values for user-defined fields are stored in `guests.extra_data`. On startup, older databases are migrated automatically: the `students` table is renamed to `guests` and the legacy `roll_no`, `course`, and `contact` columns are dropped. Backups from older releases (with a `students` list) can still be imported.
 - Back up the database before updating. Test the new field configuration and duplicate rules against a copy of existing registration data before using it at a live event.
 - The Settings categories use a single-open accordion: opening one category closes the others.
 
 ## JSON Backups
 
-Use **Export JSON** on the admin dashboard to download all student records, attendance history, custom/dynamic field values, and application settings. Use **Import JSON** to restore a backup. ADD mode preserves current settings and skips existing QR tokens; REPLACE mode replaces entry records and restores settings when they are present in the file. Dynamic values are preserved in `extra_data`, including nested JSON values and fields unknown to the current form. Legacy `roll_no`, `course`, and `contact` columns may be blank; only `name` is required for an imported record, and a missing QR token is generated automatically. The importer accepts this app's versioned backup, a `{ "students": [...] }` JSON object, or a bare JSON array of records. Back up current data before using REPLACE.
+Use **Export JSON** on the admin dashboard to download all guest records, attendance history, custom/dynamic field values, and application settings. Use **Import JSON** to restore a backup. ADD mode preserves current settings and skips existing QR tokens; REPLACE mode replaces entry records and restores settings when they are present in the file. Dynamic values are preserved in `extra_data`, including nested JSON values and fields unknown to the current form. Legacy `roll_no`, `course`, and `contact` columns may be blank; only `name` is required for an imported record, and a missing QR token is generated automatically. The importer accepts this app's versioned backup, a `{ "guests": [...] }` JSON object, or a bare JSON array of records. Back up current data before using REPLACE.
 
 
 ## Render deployment note (PostgreSQL driver fix)
