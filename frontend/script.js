@@ -501,6 +501,13 @@ function renderCustomRegistrationFields(fields) {
         if (field.min !== null && field.min !== undefined && field.min !== "") input.min = field.min;
         if (field.max !== null && field.max !== undefined && field.max !== "") input.max = field.max;
         if (field.pattern) input.pattern = field.pattern;
+        if (type === "tel") {
+            // Phone: exactly 10 digits typed by the user; "+91" is only added when displayed.
+            input.inputMode = "numeric"; input.autocomplete = "tel-national";
+            input.minLength = 10; input.removeAttribute("maxlength"); input.pattern = "[0-9]{10}";
+            input.title = "Enter exactly 10 digits";
+            input.addEventListener("input", (event) => limitToPhoneDigits(input, event));
+        }
         wrapper.append(input);
         if (field.help_text) { const small = document.createElement("small"); small.textContent = field.help_text; wrapper.append(small); }
         form.insertBefore(wrapper, submit);
@@ -530,6 +537,25 @@ const PATTERN_PRESETS = [
     { id: "alnum-underscore-hyphen", label: "Numbers + Letters + _ -", hint: "Letters, numbers, underscore and hyphen", pattern: "[A-Za-z0-9_\\-]+" },
     { id: "email-chars", label: "Email Characters", hint: "Common email-compatible characters", pattern: "[A-Za-z0-9._%+\\-@]+" }
 ];
+// Phone ("tel") fields are fixed: exactly 10 digits. The editor hides the length and pattern
+// controls for them and the dashboard displays the stored 10 digits with a +91 prefix.
+const PHONE_FIELD_RULES = { min_length: 10, max_length: 10, pattern: "[0-9]+" };
+function formatPhoneWithCountryCode(value) {
+    const text = String(value ?? "").trim();
+    if (!text || text.startsWith("+")) return text;
+    return /^[0-9]{10}$/.test(text) ? `+91 ${text}` : text;
+}
+// Keeps a phone input to digits only, at most 10. A pasted "+91 …" / "0…" number loses its
+// prefix first (no maxlength attribute, so the browser does not cut a pasted value short).
+function limitToPhoneDigits(input, event) {
+    let digits = input.value.replace(/\D/g, "");
+    if (event && event.inputType === "insertFromPaste") {
+        if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
+        else if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
+    }
+    digits = digits.slice(0, 10);
+    if (input.value !== digits) input.value = digits;
+}
 let customFieldsState = [];
 const CUSTOM_FIELD_MAX = 30;
 const CUSTOM_FIELD_RESERVED_KEYS = ["name", "extra_data"];
@@ -685,12 +711,12 @@ function openCustomFieldModal(existingKey, onSaved) {
             <details class="field-advanced"><summary>More options</summary><div class="form-grid field-editor-grid">
                 <label class="field">Placeholder<input data-prop="placeholder" maxlength="160" placeholder="e.g. Enter department"></label>
                 <label class="field">Help text<input data-prop="help_text" maxlength="250" placeholder="Shown below the field"></label>
-                <label class="field">Minimum length<input data-prop="min_length" type="number" min="0" max="500"></label>
-                <label class="field">Maximum length<input data-prop="max_length" type="number" min="1" max="5000"></label>
+                <label class="field" data-phone-hidden>Minimum length<input data-prop="min_length" type="number" min="0" max="500"></label>
+                <label class="field" data-phone-hidden>Maximum length<input data-prop="max_length" type="number" min="1" max="5000"></label>
                 <label class="field" data-number-only>Minimum value<input data-prop="min" type="number" step="any" placeholder="No minimum"></label>
                 <label class="field" data-number-only>Maximum value<input data-prop="max" type="number" step="any" placeholder="No maximum"></label>
-                <label class="field pattern-field">Custom validation pattern<input data-prop="pattern" maxlength="200" placeholder="e.g. [A-Z0-9]+"><small>Regular expression; leave blank for no custom pattern.</small></label>
-                <div class="pattern-presets" role="group" aria-labelledby="cfPresetTitle">
+                <label class="field pattern-field" data-phone-hidden>Custom validation pattern<input data-prop="pattern" maxlength="200" placeholder="e.g. [A-Z0-9]+"><small>Regular expression; leave blank for no custom pattern.</small></label>
+                <div class="pattern-presets" data-phone-hidden role="group" aria-labelledby="cfPresetTitle">
                     <div class="pattern-presets__head"><span class="pattern-presets__title" id="cfPresetTitle">Quick Select Patterns</span><button type="button" class="btn btn--sm" data-pattern-clear aria-label="Clear the validation pattern">Clear</button></div>
                     <div class="pattern-presets__grid" data-pattern-presets></div>
                 </div>
@@ -727,11 +753,26 @@ function openCustomFieldModal(existingKey, onSaved) {
     const saveButton = overlay.querySelector("[data-cf-save]");
     const cancelButton = overlay.querySelector("[data-cf-cancel]");
     const showError = (text) => { errorNode.textContent = text || ""; errorNode.className = `inline-message cf-error${text ? " error" : ""}`; };
+    let wasPhone = false;
     const syncType = () => {
+        const isPhone = $("type").value === "tel";
         overlay.querySelector(".custom-options").hidden = $("type").value !== "select";
         overlay.querySelectorAll("[data-number-only]").forEach((node) => { node.hidden = $("type").value !== "number"; });
+        // Phone: fixed 10-digit rule, so the length / pattern controls are hidden and preset.
+        overlay.querySelectorAll("[data-phone-hidden]").forEach((node) => { node.hidden = isPhone; });
+        if (isPhone) {
+            $("min_length").value = PHONE_FIELD_RULES.min_length;
+            $("max_length").value = PHONE_FIELD_RULES.max_length;
+            $("pattern").value = PHONE_FIELD_RULES.pattern;
+        } else if (wasPhone) {
+            // Leaving Phone: go back to the normal defaults instead of keeping the phone rule.
+            $("min_length").value = 0;
+            $("max_length").value = 250;
+            $("pattern").value = "";
+        }
+        wasPhone = isPhone;
     };
-    $("type").addEventListener("change", () => { syncType(); showError(""); });
+    $("type").addEventListener("change", () => { syncType(); syncPresetState(); showError(""); });
     $("search").addEventListener("change", () => { if ($("search").checked) $("unique").checked = true; });
     $("unique").addEventListener("change", () => { if (!$("unique").checked) $("search").checked = false; });
     overlay.addEventListener("input", () => showError(""));
@@ -782,11 +823,12 @@ function openCustomFieldModal(existingKey, onSaved) {
         const label = $("label").value.trim();
         const type = $("type").value;
         const options = $("options").value.split(",").map((item) => item.trim()).filter(Boolean);
-        const minLength = Number($("min_length").value || 0);
-        const maxLength = Number($("max_length").value || 250);
+        const isPhone = type === "tel";
+        const minLength = isPhone ? PHONE_FIELD_RULES.min_length : Number($("min_length").value || 0);
+        const maxLength = isPhone ? PHONE_FIELD_RULES.max_length : Number($("max_length").value || 250);
         const minValue = $("min").value.trim();
         const maxValue = $("max").value.trim();
-        const pattern = $("pattern").value.trim();
+        const pattern = isPhone ? PHONE_FIELD_RULES.pattern : $("pattern").value.trim();
         if (!label) return { error: "Enter a field label." };
         if (isDuplicateCustomLabel(label, customFieldsState, existing ? existing.key : null)) return { error: "A registration field with this label already exists." };
         if (type === "select" && !options.length) return { error: "Add at least one dropdown option." };
@@ -1332,7 +1374,7 @@ function renderStudents(students, activeFilter) {
     const extraColumns = importedKeys.filter(key => !nameAliases.has(String(key).trim().toLowerCase()) && String(key).trim().toLowerCase() !== "extra_data");
     const columns = [
         {key:"name", label:"Name"},
-        ...adminFields.map(field => ({key:field.key, label:field.label || field.key})),
+        ...adminFields.map(field => ({key:field.key, label:field.label || field.key, type:field.type})),
         ...extraColumns.filter(key => !configuredKeys.has(key)).map(key => ({key, label:key}))
     ];
     if (tableHead) tableHead.innerHTML = [...columns.map(col => `<th>${escapeHtml(col.label)}</th>`), "<th>Status</th>", "<th>QR</th>", "<th>Registered</th>", "<th>Entered</th>", "<th>Actions</th>"].join("");
@@ -1351,7 +1393,7 @@ function renderStudents(students, activeFilter) {
     tableBody.innerHTML = filteredStudents.map(student => {
         const qrUrl = buildStudentQrUrl(student);
         const action = student.is_used ? `<button type="button" class="btn btn--sm" data-reset-entry="${student.id}">Undo</button>` : `<button type="button" class="btn btn--sm btn--tint" data-manual-entry="${student.id}">Enter</button>`;
-        const dynamicCells = columns.map(col => `<td data-col="${col.key === "name" ? "name" : "field"}" data-label="${escapeHtml(col.label)}">${escapeHtml(studentFieldValue(student, col.key) ?? "") || "—"}</td>`).join("");
+        const dynamicCells = columns.map(col => `<td data-col="${col.key === "name" ? "name" : "field"}" data-label="${escapeHtml(col.label)}">${escapeHtml(col.type === "tel" ? formatPhoneWithCountryCode(studentFieldValue(student, col.key)) : (studentFieldValue(student, col.key) ?? "")) || "—"}</td>`).join("");
         return `<tr>${dynamicCells}<td data-col="status"><span class="badge ${student.is_used ? "used" : "not-used"}">${student.is_used ? "Entered" : "Not entered"}</span></td><td data-col="qr"><a class="qr-thumb-link" href="${qrUrl}" target="_blank" rel="noopener"><img class="qr-thumb" src="${qrUrl}" alt="QR code for ${escapeHtml(student.name)}"></a></td><td class="when" data-col="when" data-label="Registered">${escapeHtml(formatDate(student.created_at))}</td><td class="when" data-col="when" data-label="Entered">${escapeHtml(formatDate(student.entry_at))}</td><td data-col="actions"><div class="row-actions">${action}<button type="button" class="btn btn--sm" data-edit-student="${student.id}" title="Edit entry">Edit</button><button type="button" class="btn btn--sm btn--icon" title="Send pass on WhatsApp" aria-label="Send pass to ${escapeHtml(student.name)} on WhatsApp" data-share-student="${escapeHtml(JSON.stringify(student))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4 10 14M21 4l-6.5 17-3.5-7-7-3.5z"/></svg></button><button type="button" class="btn btn--sm btn--icon btn--danger" title="Delete student" aria-label="Delete ${escapeHtml(student.name)}" data-delete-student="${student.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg></button></div></td></tr>`;
     }).join("");
 }
@@ -1424,9 +1466,11 @@ function initAdminPage() {
             }
             if (type === "textarea") return `<label class="field">${escapeHtml(field.label || key)}${field.required ? " *" : ""}<textarea id="${escapeHtml(id)}" data-edit-key="${escapeHtml(key)}" maxlength="${Number(field.max_length || 5000)}" ${field.required ? "required" : ""}>${escapeHtml(value)}</textarea></label>`;
             const supported = ["text", "email", "tel", "number", "date", "url"].includes(type) ? type : "text";
+            if (supported === "tel") return `<label class="field">${escapeHtml(field.label || key)}${field.required ? " *" : ""}<input id="${escapeHtml(id)}" type="tel" data-edit-key="${escapeHtml(key)}" data-phone-digits value="${escapeHtml(value)}" inputmode="numeric" minlength="10" pattern="[0-9]{10}" title="Enter exactly 10 digits" ${field.required ? "required" : ""}></label>`;
             return `<label class="field">${escapeHtml(field.label || key)}${field.required ? " *" : ""}<input id="${escapeHtml(id)}" type="${supported}" data-edit-key="${escapeHtml(key)}" value="${escapeHtml(value)}" maxlength="${supported === "number" ? "" : Number(field.max_length || 5000)}" ${field.required ? "required" : ""} ${field.min !== undefined && field.min !== null ? `min="${escapeHtml(field.min)}"` : ""} ${field.max !== undefined && field.max !== null ? `max="${escapeHtml(field.max)}"` : ""}></label>`;
         };
         editFieldsContainer.innerHTML = `<label class="field">Name *<input id="editEntryName" name="name" required maxlength="120" value="${escapeHtml(student.name || "")}"></label>` + definitions.map(makeControl).join("");
+        editFieldsContainer.querySelectorAll("input[data-phone-digits]").forEach((input) => input.addEventListener("input", (event) => limitToPhoneDigits(input, event)));
         setMessage(editOverlay.querySelector("#editEntryError"), "");
         editOverlay.hidden = false;
         editOverlay.style.display = "grid";
