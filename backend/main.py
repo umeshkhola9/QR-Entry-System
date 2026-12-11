@@ -165,6 +165,9 @@ def clean_settings(payload: dict) -> dict:
             raise HTTPException(status_code=400, detail=f"Add at least one dropdown option for '{label}'.")
         min_length = max(0, min(int(item.get("min_length", 0) or 0), 500))
         max_length = max(1, min(int(item.get("max_length", 250) or 250), 5000))
+        if field_type == "tel":
+            # Phone fields are always exactly 10 digits (the dashboard shows them with +91).
+            min_length, max_length = 10, 10
         if min_length > max_length: raise HTTPException(status_code=400, detail=f"Minimum length cannot exceed maximum length for '{label}'.")
         minimum = item.get("min")
         maximum = item.get("max")
@@ -176,6 +179,8 @@ def clean_settings(payload: dict) -> dict:
         if minimum is not None and maximum is not None and minimum > maximum:
             raise HTTPException(status_code=400, detail=f"Minimum cannot exceed maximum for '{label}'.")
         pattern = str(item.get("pattern", ""))[:200]
+        if field_type == "tel":
+            pattern = "[0-9]+"
         if pattern:
             try:
                 re.compile(pattern)
@@ -370,6 +375,8 @@ def _register_student(payload: RegisterStudentRequest, db: Session) -> RegisterS
             if key in extra_data:
                 extra_data[key] = ""
             continue
+        if field.get("type") == "tel" and not re.fullmatch(r"[0-9]{10}", text_value):
+            raise HTTPException(status_code=400, detail=f'{label} must be exactly 10 digits.')
         if len(text_value) < int(field.get("min_length", 0) or 0) or len(text_value) > int(field.get("max_length", 5000) or 5000):
             raise HTTPException(status_code=400, detail=f'{label} must be between {field.get("min_length",0)} and {field.get("max_length",5000)} characters.')
         if field.get("pattern") and not re.fullmatch(field["pattern"], text_value):
@@ -768,6 +775,8 @@ def edit_student(
             continue
         if not text_value:
             continue
+        if field.get("type") == "tel" and not re.fullmatch(r"[0-9]{10}", text_value):
+            raise HTTPException(status_code=400, detail=f"{label} must be exactly 10 digits.")
         if len(text_value) < int(field.get("min_length", 0) or 0) or len(text_value) > int(field.get("max_length", 5000) or 5000):
             raise HTTPException(status_code=400, detail=f"{label} must be between {field.get('min_length', 0)} and {field.get('max_length', 5000)} characters.")
         if field.get("pattern") and not re.fullmatch(field["pattern"], text_value):
