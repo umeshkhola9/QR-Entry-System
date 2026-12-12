@@ -668,7 +668,7 @@ def get_guests(
     db: Session = Depends(get_db),
     _admin: str = Depends(require_admin),
 ) -> List[GuestResponse]:
-    return db.execute(select(Guest).order_by(Guest.id.asc())).scalars().all()
+    return db.execute(select(Guest).order_by(Guest.created_at.desc())).scalars().all()
 
 
 @app.get("/export-json")
