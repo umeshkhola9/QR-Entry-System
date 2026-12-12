@@ -229,6 +229,8 @@ The Settings page now supports editing the built-in fields other than **Name** a
 
 Mark a field **Unique / no duplicates** to reject values already used by another registration. Choose **Use for guest search** on one unique field to make it the dashboard's automatic search key. If no search field is explicitly chosen, the first unique field is used. If no field is unique, the dashboard searches by Name. Removing the only unique field asks you to confirm with **OK Delete**, or choose **Make Other Field Unique** to close the popup and set another field first. The Name field is intentionally fixed.
 
+Nothing on the Settings page (including adding, editing or removing fields, theme and colour) is applied until you click **Save settings**. If you try to leave with unsaved changes you are asked to save or discard them; when closing or reloading the tab, the browser shows its own warning.
+
 The backend validates field values during registration as well as the browser, so bypassing the form does not bypass the configured validation rules. Back up your database before updating the project, then test registration, duplicate handling, and dashboard search with sample records before using it at a live event.
 
 ## Dynamic registration fields (updated Option A)
