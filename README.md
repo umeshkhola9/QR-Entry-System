@@ -237,6 +237,7 @@ The backend validates field values during registration as well as the browser, s
 
 - **Name is the only built-in registration field.** Add all other fields from Settings → Registration fields.
 - **Layout width** is picked with **Full**, **Half** or **One-third** radio buttons. It applies on wider screens; phones show every field full width.
+- The **Input type** list is ordered: Text, Number, Phone, Dropdown, Date, Email, Website URL, Checkbox.
 - The **Text** input type has two choices: **Single line** for short answers and **Multiple lines** for longer ones such as an address.
 - Each configured field can define its label/key, input type, options, required status, unique-value rule, search-field role, placeholder/help text, length/value limits, pattern, and layout width.
 - Optionally mark one field as unique and searchable. The dashboard uses that field (otherwise Name) for search and creates table columns from the configured fields automatically. A field that has no entry in any record is hidden from the dashboard table (it still appears when you edit an entry), and if that is the search field, search uses Name.

@@ -113,6 +113,7 @@ Keys (all defined in `DEFAULT_SETTINGS`): `event_name`, `organization_name`, `ev
 ### Custom field object (validated in `clean_settings`)
 - `key`: first letter forced uppercase; regex `[A-Z][A-Za-z0-9_]{0,39}`; not `name` / `extra_data` (case-insensitive); unique case-insensitively.
 - `label` (required, ≤80), `type` ∈ `text,email,tel,number,select,textarea,date,url,checkbox` (unknown → `text`), `required`, `unique`, `search`, `placeholder` (≤160), `help_text` (≤250), `true_text` / `false_text` (checkbox only, ≤100).
+- **Input type order (popup list):** Text, Number, Phone, Dropdown, Date, Email, Website URL, Checkbox (the `<select data-prop="type">` in `openCustomFieldModal`; display order only, saved `type` values are unchanged).
 - **Text type:** the popup has one *Text* input type with *Single line* / *Multiple lines* radio buttons; they save `type` as `text` / `textarea`.
 - **Layout width:** chosen in the popup with *Full* / *Half* / *One-third* radio buttons (`full` / `half` / `third`); small screens show every field full width.
 - `options`: select only; ≤30 unique items, ≤100 chars each; select needs ≥1.
