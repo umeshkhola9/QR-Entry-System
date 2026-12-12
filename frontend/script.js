@@ -1731,9 +1731,10 @@ function renderGuests(guests, activeFilter) {
     // The built-in Name column already shows common name aliases. All other
     // imported headers remain visible, including headers such as Company,
     // Email, Phone, or arbitrary user-defined labels.
-    const nameAliases = new Set(["name", "full name", "guest name", "participant name", "entry name"]);
+    const nameAliases = new Set(["id", "name", "full name", "guest name", "participant name", "entry name"]);
     const extraColumns = importedKeys.filter(key => !nameAliases.has(String(key).trim().toLowerCase()) && String(key).trim().toLowerCase() !== "extra_data");
     const columns = [
+        {key:"id", label:"ID"},
         {key:"name", label:"Name"},
         ...adminFields.map(field => ({key:field.key, label:field.label || field.key, type:field.type, pattern:field.pattern})),
         ...extraColumns.filter(key => !configuredKeys.has(key)).map(key => ({key, label:key}))
@@ -1754,7 +1755,7 @@ function renderGuests(guests, activeFilter) {
     tableBody.innerHTML = filteredGuests.map(guest => {
         const qrUrl = buildGuestQrUrl(guest);
         const action = guest.is_used ? `<button type="button" class="btn btn--sm" data-reset-entry="${guest.id}">Undo</button>` : `<button type="button" class="btn btn--sm btn--tint" data-manual-entry="${guest.id}">Enter</button>`;
-        const dynamicCells = columns.map(col => `<td data-col="${col.key === "name" ? "name" : "field"}" data-label="${escapeHtml(col.label)}">${escapeHtml(col.type === "tel" ? formatPhoneWithCountryCode(guestFieldValue(guest, col.key)) : (col.type === "date" ? formatDateValue(guestFieldValue(guest, col.key), col.pattern) : (guestFieldValue(guest, col.key) ?? ""))) || "—"}</td>`).join("");
+        const dynamicCells = columns.map(col => `<td data-col="${col.key === "name" ? "name" : "field"}" data-label="${escapeHtml(col.label)}">${escapeHtml(col.key === "id" ? guest.id : col.type === "tel" ? formatPhoneWithCountryCode(guestFieldValue(guest, col.key)) : (col.type === "date" ? formatDateValue(guestFieldValue(guest, col.key), col.pattern) : (guestFieldValue(guest, col.key) ?? ""))) || "—"}</td>`).join("");
         return `<tr>${dynamicCells}<td data-col="status"><span class="badge ${guest.is_used ? "used" : "not-used"}">${guest.is_used ? "Entered" : "Not entered"}</span></td><td data-col="qr"><a class="qr-thumb-link" href="${qrUrl}" target="_blank" rel="noopener"><img class="qr-thumb" src="${qrUrl}" alt="QR code for ${escapeHtml(guest.name)}"></a></td><td class="when" data-col="when" data-label="Registered">${escapeHtml(formatDate(guest.created_at))}</td><td class="when" data-col="when" data-label="Entered">${escapeHtml(formatDate(guest.entry_at))}</td><td data-col="actions"><div class="row-actions">${action}<button type="button" class="btn btn--sm" data-edit-guest="${guest.id}" title="Edit entry">Edit</button><button type="button" class="btn btn--sm btn--icon" title="Send pass on WhatsApp" aria-label="Send pass to ${escapeHtml(guest.name)} on WhatsApp" data-share-guest="${escapeHtml(JSON.stringify(guest))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4 10 14M21 4l-6.5 17-3.5-7-7-3.5z"/></svg></button><button type="button" class="btn btn--sm btn--icon btn--danger" title="Delete guest" aria-label="Delete ${escapeHtml(guest.name)}" data-delete-guest="${guest.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg></button></div></td></tr>`;
     }).join("");
 }
@@ -1804,9 +1805,11 @@ function initAdminPage() {
     const editForm = editOverlay.querySelector("#editEntryForm");
     const editFieldsContainer = editOverlay.querySelector("#editEntryFields");
     let editingGuestId = null;
+    let editingGuestToken = "";
 
     function openEditEntry(guest) {
         editingGuestId = guest.id;
+        editingGuestToken = guest.token;
         const extra = guest.extra_data && typeof guest.extra_data === "object" ? guest.extra_data : {};
         const definitions = [...adminFields];
         const defined = new Set(definitions.map(field => String(field.key)));
@@ -1863,7 +1866,7 @@ function initAdminPage() {
         saveButton.textContent = "Saving…";
         setMessage(editOverlay.querySelector("#editEntryError"), "Saving changes…");
         try {
-            const response = await authFetch(`/guest/${editingGuestId}`, {
+            const response = await authFetch(`/guest/${editingGuestId}?token=${encodeURIComponent(editingGuestToken)}`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ name: editFieldsContainer.querySelector("#editEntryName").value, extra_data: extraData })
@@ -1980,6 +1983,9 @@ function initAdminPage() {
             button.dataset.resetEntry ||
             button.dataset.deleteGuest;
 
+        // Taken before any confirm dialog, so it matches the row that was clicked.
+        const tokenQuery = `?token=${encodeURIComponent(guests.find((item) => String(item.id) === String(guestId))?.token || "")}`;
+
         const isResetAction = Boolean(button.dataset.resetEntry);
         const isDeleteAction = Boolean(button.dataset.deleteGuest);
 
@@ -1993,7 +1999,7 @@ function initAdminPage() {
         try {
             if (button.dataset.manualEntry) {
                 const data = await parseJsonResponse(
-                    await authFetch(`/manual-entry/${guestId}`, { method: "POST" })
+                    await authFetch(`/manual-entry/${guestId}${tokenQuery}`, { method: "POST" })
                 );
                 updateGuestState(guestId, { is_used: true, entry_at: data.entry_at });
                 renderGuests(guests, activeFilter);
@@ -2004,7 +2010,7 @@ function initAdminPage() {
 
             if (button.dataset.resetEntry) {
                 const data = await parseJsonResponse(
-                    await authFetch(`/reset-entry/${guestId}`, { method: "POST" })
+                    await authFetch(`/reset-entry/${guestId}${tokenQuery}`, { method: "POST" })
                 );
                 updateGuestState(guestId, { is_used: false, entry_at: data.entry_at });
                 renderGuests(guests, activeFilter);
@@ -2015,12 +2021,10 @@ function initAdminPage() {
             }
 
             const data = await parseJsonResponse(
-                await authFetch(`/guest/${guestId}`, { method: "DELETE" })
+                await authFetch(`/guest/${guestId}${tokenQuery}`, { method: "DELETE" })
             );
-            guests = guests.filter((s) => String(s.id) !== String(guestId));
-            updateAdminStats(guests);
-            renderGuests(guests, activeFilter);
-            notify(message, data.message, "success", { title: "Guest deleted" });
+            // Reload because the remaining guests have been renumbered.
+            await loadGuests(data.message);
         } catch (error) {
             button.disabled = false;
             button.innerHTML = defaultHtml;
