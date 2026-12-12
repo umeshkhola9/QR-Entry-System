@@ -1020,6 +1020,7 @@ function openCustomFieldModal(existingKey, onSaved) {
         overlay.querySelector("[data-pattern-hint]").textContent = isDate ? "Pick a format below. Default: DD-MM-YYYY." : "Regular expression; leave blank for no custom pattern.";
         overlay.querySelector("[data-preset-title]").textContent = isDate ? "Quick Select Date Formats" : "Quick Select Patterns";
         $("pattern").readOnly = isDate;
+        $("placeholder").placeholder = isSelect ? "" : "e.g. Enter company name";
         $("pattern").placeholder = isDate ? "e.g. DD/MM/YYYY" : "e.g. [A-Z0-9]+";
         if (isPhone) {
             $("min_length").value = PHONE_FIELD_RULES.min_length;
@@ -1043,7 +1044,7 @@ function openCustomFieldModal(existingKey, onSaved) {
         wasDate = isDate;
         wasSelect = isSelect;
     };
-    $("type").addEventListener("change", () => { syncType(); buildPresetButtons(); syncPresetState(); showError(""); });
+    $("type").addEventListener("change", () => { if ($("type").value === "select") $("placeholder").value = ""; syncType(); buildPresetButtons(); syncPresetState(); showError(""); });
     $("search").addEventListener("change", () => { if ($("search").checked) $("unique").checked = true; });
     $("unique").addEventListener("change", () => { if (!$("unique").checked) $("search").checked = false; });
     overlay.addEventListener("input", () => showError(""));
