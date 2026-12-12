@@ -45,6 +45,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 _register_lock = threading.Lock()
 
+# Display formats offered for Date custom fields (stored values are always ISO YYYY-MM-DD).
+DATE_FORMATS = ("YYYY-MM-DD", "DD-MM-YYYY", "DD/MM/YYYY", "MM/DD/YYYY", "MM-DD-YYYY", "DD.MM.YYYY", "YYYY/MM/DD", "DD MMM YYYY", "DD MMMM YYYY")
+
+
 def sanitize_input(value: str, field_name: str) -> str:
     cleaned = value.strip()
     if not cleaned:
@@ -141,6 +145,9 @@ def clean_settings(payload: dict) -> dict:
         if field_type == "tel":
             # Phone fields are always exactly 10 digits (the dashboard shows them with +91).
             min_length, max_length = 10, 10
+        if field_type == "date":
+            # Date fields do not use length limits.
+            min_length, max_length = 0, 250
         if min_length > max_length: raise HTTPException(status_code=400, detail=f"Minimum length cannot exceed maximum length for '{label}'.")
         minimum = item.get("min")
         maximum = item.get("max")
@@ -154,7 +161,11 @@ def clean_settings(payload: dict) -> dict:
         pattern = str(item.get("pattern", ""))[:200]
         if field_type == "tel":
             pattern = "[0-9]+"
-        if pattern:
+        if field_type == "date":
+            # For dates the "pattern" holds a display format, not a regular expression.
+            if pattern not in DATE_FORMATS:
+                pattern = ""
+        elif pattern:
             try:
                 re.compile(pattern)
             except Exception:
@@ -350,10 +361,14 @@ def _register_guest(payload: RegisterGuestRequest, db: Session) -> RegisterGuest
             continue
         if field.get("type") == "tel" and not re.fullmatch(r"[0-9]{10}", text_value):
             raise HTTPException(status_code=400, detail=f'{label} must be exactly 10 digits.')
-        if len(text_value) < int(field.get("min_length", 0) or 0) or len(text_value) > int(field.get("max_length", 5000) or 5000):
-            raise HTTPException(status_code=400, detail=f'{label} must be between {field.get("min_length",0)} and {field.get("max_length",5000)} characters.')
-        if field.get("pattern") and not re.fullmatch(field["pattern"], text_value):
-            raise HTTPException(status_code=400, detail=f'{label} has an invalid format.')
+        if field.get("type") == "date":
+            try: datetime.strptime(text_value, "%Y-%m-%d")
+            except ValueError: raise HTTPException(status_code=400, detail=f'Enter a valid date for {label}.')
+        else:
+            if len(text_value) < int(field.get("min_length", 0) or 0) or len(text_value) > int(field.get("max_length", 5000) or 5000):
+                raise HTTPException(status_code=400, detail=f'{label} must be between {field.get("min_length",0)} and {field.get("max_length",5000)} characters.')
+            if field.get("pattern") and not re.fullmatch(field["pattern"], text_value):
+                raise HTTPException(status_code=400, detail=f'{label} has an invalid format.')
         if field.get("type") == "email" and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", text_value):
             raise HTTPException(status_code=400, detail=f'Enter a valid {label.lower()}.')
         if field.get("type") == "select" and text_value not in field.get("options", []):
@@ -768,10 +783,14 @@ def edit_guest(
             continue
         if field.get("type") == "tel" and not re.fullmatch(r"[0-9]{10}", text_value):
             raise HTTPException(status_code=400, detail=f"{label} must be exactly 10 digits.")
-        if len(text_value) < int(field.get("min_length", 0) or 0) or len(text_value) > int(field.get("max_length", 5000) or 5000):
-            raise HTTPException(status_code=400, detail=f"{label} must be between {field.get('min_length', 0)} and {field.get('max_length', 5000)} characters.")
-        if field.get("pattern") and not re.fullmatch(field["pattern"], text_value):
-            raise HTTPException(status_code=400, detail=f"{label} has an invalid format.")
+        if field.get("type") == "date":
+            try: datetime.strptime(text_value, "%Y-%m-%d")
+            except ValueError: raise HTTPException(status_code=400, detail=f"Enter a valid date for {label}.")
+        else:
+            if len(text_value) < int(field.get("min_length", 0) or 0) or len(text_value) > int(field.get("max_length", 5000) or 5000):
+                raise HTTPException(status_code=400, detail=f"{label} must be between {field.get('min_length', 0)} and {field.get('max_length', 5000)} characters.")
+            if field.get("pattern") and not re.fullmatch(field["pattern"], text_value):
+                raise HTTPException(status_code=400, detail=f"{label} has an invalid format.")
         if field.get("type") == "email" and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", text_value):
             raise HTTPException(status_code=400, detail=f"Enter a valid {label.lower()}.")
         if field.get("type") == "select" and text_value not in field.get("options", []):
