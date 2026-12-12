@@ -121,7 +121,7 @@
                     <section class="panel settings-section" id="registrationSection">
                         <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-3A3.5 3.5 0 0 0 5 17.5V19"/><circle cx="10" cy="8" r="3.2"/><path d="M19 8v5M16.5 10.5h5"/></svg></span><div><h2>Registration</h2><p>Control whether people can register and which options they can choose.</p></div></div>
                         <label class="check-row setting-toggle"><input name="registration_open" type="checkbox"><span><strong>Accept new registrations</strong><small>Turn this off to close the registration form. Existing records remain unchanged.</small></span><span class="toggle-visual" aria-hidden="true"></span></label>
-                        <div class="subsection-heading"><div><h3>Registration fields</h3><p>Name is the only built-in field. Add every other field you need; each is saved as soon as you confirm. The dashboard columns and search adapt to these fields.</p></div><span class="count-pill" id="customFieldCount">0 fields</span></div>
+                        <div class="subsection-heading"><div><h3>Registration fields</h3><p>Name is the only built-in field. Add every other field you need; changes apply only after you click Save settings. The dashboard columns and search adapt to these fields.</p></div><span class="count-pill" id="customFieldCount">0 fields</span></div>
                         <div id="customFieldsEditor" class="custom-fields-editor"></div>
                         <button type="button" id="addCustomField" class="btn add-field-button">+ Add field</button>
                         <p class="helper-note">Name is always required. Mark one field as unique and searchable; duplicate values will be rejected by the server.</p>
@@ -149,6 +149,6 @@
         </div>
     </div>
 
-    <script src="/static/script.js?v=20261212-11"></script>
+    <script src="/static/script.js?v=20261212-12"></script>
 </body>
 </html>

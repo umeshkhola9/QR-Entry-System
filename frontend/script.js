@@ -952,38 +952,13 @@ function renderCustomFieldList() {
     updateCustomFieldCount();
 }
 
-// Saves the custom field list. The mutation is applied to the list currently on
-// the server (not to this page's copy) so a change made on another device is not
-// overwritten, and other, still unsaved, edits in the Settings form are not sent.
-async function persistCustomFields(mutate) {
-    const current = await parseJsonResponse(await authFetch("/api/settings", { cache: "no-store" }));
-    const nextFields = mutate(cloneFields(current.custom_fields));
-    current.custom_fields = nextFields;
-    const saved = await parseJsonResponse(await authFetch("/api/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(current)
-    }));
-    customFieldsState = cloneFields(saved.custom_fields);
-    appConfig = { ...appConfig, custom_fields: saved.custom_fields, search_field: saved.search_field };
-    try {
-        const cached = JSON.parse(localStorage.getItem("entryDeskPublicConfig") || "null");
-        if (cached && typeof cached === "object") {
-            cached.custom_fields = saved.custom_fields;
-            cached.search_field = saved.search_field;
-            localStorage.setItem("entryDeskPublicConfig", JSON.stringify(cached));
-        }
-    } catch (error) { /* cache is optional */ }
-    // These fields are now saved, so they must not count as unsaved changes.
-    try {
-        const snapshot = JSON.parse(settingsInitialSnapshot || "{}");
-        snapshot.custom_fields = cloneFields(customFieldsState);
-        settingsInitialSnapshot = JSON.stringify(snapshot);
-    } catch (error) { /* ignore */ }
+// Applies a change to the custom field list on this page only. Nothing is sent to
+// the server until the user clicks Save settings.
+function stageCustomFields(mutate) {
+    customFieldsState = mutate(cloneFields(customFieldsState));
     renderCustomFieldList();
     markSettingsDirty();
     updateSettingsPreview();
-    return saved;
 }
 
 // Create / edit popup. `existingKey` is null when creating a new field.
@@ -1221,15 +1196,13 @@ function openCustomFieldModal(existingKey, onSaved) {
         const confirmed = await showConfirmDialog({
             title: existing ? "Save changes to this field?" : "Save this custom field?",
             message: existing
-                ? `Do you really want to save your changes to “${value.label}”? The updated field will be used on the registration form right away.${searchNote}`
-                : `Do you really want to add “${value.label}” to the registration form? It will be available to participants right away.`,
+                ? `Do you really want to save your changes to “${value.label}”? The change applies after you click Save settings.${searchNote}`
+                : `Do you really want to add “${value.label}” to the registration form? It will be available to participants after you click Save settings.`,
             confirmLabel: "Confirm"
         });
-        if (!confirmed) return; // nothing is saved; the popup stays open
-        saveButton.disabled = true; cancelButton.disabled = true;
-        saveButton.textContent = "Saving...";
+        if (!confirmed) return; // nothing changes; the popup stays open
         try {
-            await persistCustomFields((list) => {
+            stageCustomFields((list) => {
                 if (isDuplicateCustomLabel(value.label, list, existing ? existing.key : null)) throw new Error("A registration field with this label already exists.");
                 if (value.search) list.forEach((item) => { item.search = false; });
                 if (existing) {
@@ -1243,11 +1216,9 @@ function openCustomFieldModal(existingKey, onSaved) {
                 return list;
             });
             close();
-            if (typeof onSaved === "function") onSaved(existing ? `“${value.label}” updated.` : `“${value.label}” added.`);
+            if (typeof onSaved === "function") onSaved(`“${value.label}” ${existing ? "updated" : "added"}. Click Save settings to apply.`);
         } catch (saveError) {
-            showError(saveError.message || "Could not save the field.");
-            saveButton.disabled = false; cancelButton.disabled = false;
-            saveButton.textContent = "Save";
+            showError(saveError.message || "Could not update the field.");
         }
     });
 
@@ -1269,17 +1240,17 @@ async function removeCustomField(key, onDone, onError) {
         danger: true
     } : {
         title: "Remove this field?",
-        message: `Do you really want to remove “${field.label}”? It will no longer appear on the registration form. Answers already collected are not deleted.`,
+        message: `Do you really want to remove “${field.label}”? After you click Save settings, it will no longer appear on the registration form. Answers already collected are not deleted.`,
         confirmLabel: "Remove",
         danger: true
     });
     if (!confirmed) return;
     try {
-        await persistCustomFields((list) => {
+        stageCustomFields((list) => {
             if (!list.some((item) => item.key === key)) throw new Error("This field was already removed. Reload the page.");
             return list.filter((item) => item.key !== key);
         });
-        onDone(`“${field.label}” removed.`);
+        onDone(`“${field.label}” removed. Click Save settings to apply.`);
     } catch (error) { onError(error.message || "Could not remove the field."); }
 }
 
@@ -1293,11 +1264,50 @@ function settingsSnapshot(form, editor) {
     return payload;
 }
 
+// Comparable form of a snapshot: key order and "5" vs 5 limits are not real changes.
+function settingsFingerprint(snapshot) {
+    return JSON.stringify(snapshot, (key, value) => {
+        if ((key === "min" || key === "max") && value !== null && value !== "") return Number(value);
+        if (value && typeof value === "object" && !Array.isArray(value)) {
+            return Object.fromEntries(Object.keys(value).sort().map((name) => [name, value[name]]));
+        }
+        return value;
+    });
+}
+
+// Asked when there are unsaved changes. Resolves "save", "discard" or "" (stay).
+function showUnsavedDialog(leaving) {
+    return new Promise((resolve) => {
+        const previouslyFocused = document.activeElement;
+        const overlay = document.createElement("div");
+        overlay.className = "auth-overlay cf-overlay cf-overlay--confirm";
+        overlay.innerHTML = `<section class="auth-card cf-card cf-card--confirm" role="alertdialog" aria-modal="true" aria-labelledby="cfUnsavedTitle" aria-describedby="cfUnsavedText">
+            <h2 id="cfUnsavedTitle">Save your changes?</h2><p id="cfUnsavedText">You have unsaved changes. They are not applied until you save them.</p>
+            <div class="page-actions cf-actions cf-actions--stack">
+                <button type="button" class="btn btn--primary" data-choice="save">${leaving ? "Save and leave" : "Save settings"}</button>
+                <button type="button" class="btn btn--danger" data-choice="discard">${leaving ? "Discard and leave" : "Discard changes"}</button>
+                <button type="button" class="btn" data-choice="">${leaving ? "Stay on this page" : "Keep editing"}</button>
+            </div>
+        </section>`;
+        const finish = (result) => {
+            overlay.remove();
+            if (previouslyFocused && document.contains(previouslyFocused)) previouslyFocused.focus();
+            resolve(result);
+        };
+        overlay.querySelectorAll("[data-choice]").forEach((button) => button.addEventListener("click", () => finish(button.dataset.choice)));
+        overlay.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") { event.preventDefault(); finish(""); }
+        });
+        document.body.appendChild(overlay);
+        overlay.querySelector('[data-choice=""]').focus();
+    });
+}
+
 function markSettingsDirty() {
     const form = document.getElementById("settingsForm");
     const editor = document.getElementById("customFieldsEditor");
     if (!form || !editor) return;
-    settingsIsDirty = JSON.stringify(settingsSnapshot(form, editor)) !== settingsInitialSnapshot;
+    settingsIsDirty = settingsFingerprint(settingsSnapshot(form, editor)) !== settingsInitialSnapshot;
     const label = document.getElementById("settingsDirtyLabel");
     const title = document.getElementById("saveBarTitle");
     const hint = document.getElementById("saveBarHint");
@@ -1324,8 +1334,6 @@ function updateSettingsPreview() {
     const date = value("event_date");
     const location = value("event_location");
     const color = value("brand_color") || "#0b6fb8";
-    applyTheme(value("theme") || "system");
-    applyBrandColor(color);
     const colorValue = document.getElementById("brandColorValue");
     if (colorValue) colorValue.textContent = color.toUpperCase();
     const meta = document.getElementById("summaryEventMeta");
@@ -1354,7 +1362,7 @@ function populateSettingsForm(form, editor, config) {
     customFieldsState = cloneFields(config.custom_fields);
     renderCustomFieldList();
     updateSettingsPreview();
-    settingsInitialSnapshot = JSON.stringify(settingsSnapshot(form, editor));
+    settingsInitialSnapshot = settingsFingerprint(settingsSnapshot(form, editor));
     settingsIsDirty = false;
     markSettingsDirty();
 }
@@ -1436,8 +1444,7 @@ async function initSettingsPage() {
             showToast("info", "Unsaved changes discarded.");
         } catch (error) { notify(message, `Could not reload settings: ${error.message}`, "error"); }
     });
-    form.addEventListener("submit", async (event) => {
-        event.preventDefault();
+    const saveSettings = async () => {
         const payload = settingsSnapshot(form, editor);
         setButtonLoading(saveButton, true, "Saving...");
         saveButton.disabled = true;
@@ -1445,10 +1452,46 @@ async function initSettingsPage() {
             const saved = await parseJsonResponse(await authFetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }));
             appConfig = saved;
             applyAppConfig();
+            try { localStorage.setItem("entryDeskPublicConfig", JSON.stringify(saved)); } catch (error) { /* cache is optional */ }
             populateSettingsForm(form, editor, saved);
             notify(message, "Settings saved successfully. Your event pages will use the updated configuration.", "success");
-        } catch (error) { notify(message, error.message, "error"); }
-        finally { setButtonLoading(saveButton, false); saveButton.disabled = false; }
+            return true;
+        } catch (error) {
+            notify(message, error.message, "error");
+            return false;
+        } finally { setButtonLoading(saveButton, false); saveButton.disabled = false; }
+    };
+    form.addEventListener("submit", (event) => { event.preventDefault(); saveSettings(); });
+
+    let unsavedDialogOpen = false;
+    const askAboutChanges = async (leaving) => {
+        unsavedDialogOpen = true;
+        const choice = await showUnsavedDialog(leaving);
+        let done = false;
+        if (choice === "save") done = await saveSettings();
+        if (choice === "discard") {
+            populateSettingsForm(form, editor, JSON.parse(settingsInitialSnapshot));
+            done = true;
+        }
+        unsavedDialogOpen = false;
+        return done;
+    };
+
+    // Links and "Lock now" leave the page: ask first, then repeat the click.
+    document.addEventListener("click", async (event) => {
+        const target = event.target.closest("a[href], [data-lock-session]");
+        if (!target || !settingsIsDirty) return;
+        if (target.matches("a") && (target.target === "_blank" || target.getAttribute("href").startsWith("#") || event.ctrlKey || event.metaKey || event.shiftKey)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!unsavedDialogOpen && await askAboutChanges(true)) target.click();
+    }, true);
+
+    // Browsers cannot show a custom popup while the user switches tabs, so ask on return.
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState !== "visible" || !settingsIsDirty || unsavedDialogOpen) return;
+        if (document.querySelector(".cf-overlay")) return; // another popup is open
+        askAboutChanges(false);
     });
 }
 
