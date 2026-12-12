@@ -46,7 +46,16 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 _register_lock = threading.Lock()
 
 # Display formats offered for Date custom fields (stored values are always ISO YYYY-MM-DD).
-DATE_FORMATS = ("YYYY-MM-DD", "DD-MM-YYYY", "DD/MM/YYYY", "MM/DD/YYYY", "MM-DD-YYYY", "DD.MM.YYYY", "YYYY/MM/DD", "DD MMM YYYY", "DD MMMM YYYY")
+# "Month Name" is shown as a 3-letter month (e.g. Dec).
+DATE_FORMATS = ("YYYY-MM-DD", "DD-MM-YYYY", "DD/MM/YYYY", "YYYY/MM/DD", "DD.MM.YYYY", "YYYY.MM.DD", "DD-Month Name-YYYY", "YYYY-Month Name-DD")
+DATE_DEFAULT_PLACEHOLDER = "Enter Date"
+
+
+def date_format_length(date_format: str) -> int:
+    """Length of a date written in the given format (ISO length 10 when the format is blank)."""
+    if date_format not in DATE_FORMATS:
+        return 10
+    return len(date_format.replace("YYYY", "2026").replace("Month Name", "Dec").replace("MM", "12").replace("DD", "31"))
 
 
 def sanitize_input(value: str, field_name: str) -> str:
@@ -145,9 +154,6 @@ def clean_settings(payload: dict) -> dict:
         if field_type == "tel":
             # Phone fields are always exactly 10 digits (the dashboard shows them with +91).
             min_length, max_length = 10, 10
-        if field_type == "date":
-            # Date fields do not use length limits.
-            min_length, max_length = 0, 250
         if min_length > max_length: raise HTTPException(status_code=400, detail=f"Minimum length cannot exceed maximum length for '{label}'.")
         minimum = item.get("min")
         maximum = item.get("max")
@@ -162,15 +168,17 @@ def clean_settings(payload: dict) -> dict:
         if field_type == "tel":
             pattern = "[0-9]+"
         if field_type == "date":
-            # For dates the "pattern" holds a display format, not a regular expression.
+            # For dates the "pattern" holds a display format, not a regular expression, and the
+            # length limits always equal that format's length. No help text; default placeholder.
             if pattern not in DATE_FORMATS:
                 pattern = ""
+            min_length = max_length = date_format_length(pattern)
         elif pattern:
             try:
                 re.compile(pattern)
             except Exception:
                 raise HTTPException(status_code=400, detail=f"Invalid validation pattern for '{label}'.")
-        safe_fields.append({"key":key,"label":label,"type":field_type,"required":bool(item.get("required",False)),"unique":bool(item.get("unique",False)),"search":bool(item.get("search",False)),"placeholder":str(item.get("placeholder", ""))[:160],"help_text":str(item.get("help_text", ""))[:250],"options":options,"min_length":min_length,"max_length":max_length,"min":minimum,"max":maximum,"pattern":pattern,"width":item.get("width") if item.get("width") in ("full","half","third") else "full"})
+        safe_fields.append({"key":key,"label":label,"type":field_type,"required":bool(item.get("required",False)),"unique":bool(item.get("unique",False)),"search":bool(item.get("search",False)),"placeholder":(str(item.get("placeholder", ""))[:160].strip() or DATE_DEFAULT_PLACEHOLDER) if field_type == "date" else str(item.get("placeholder", ""))[:160],"help_text":"" if field_type == "date" else str(item.get("help_text", ""))[:250],"options":options,"min_length":min_length,"max_length":max_length,"min":minimum,"max":maximum,"pattern":pattern,"width":item.get("width") if item.get("width") in ("full","half","third") else "full"})
     result["custom_fields"] = safe_fields
     # Name is the only built-in registration field. All other fields are user-defined.
     unique_fields = [f for f in safe_fields if f.get("unique")]
