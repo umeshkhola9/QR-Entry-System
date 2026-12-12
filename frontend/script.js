@@ -684,6 +684,7 @@ function renderCustomRegistrationFields(fields) {
         wrapper.append(input);
         if (field.help_text && type !== "date") { const small = document.createElement("small"); small.textContent = field.help_text; wrapper.append(small); }
         form.insertBefore(wrapper, submit);
+        if (type === "date") enhanceDateInput(input, field.pattern);
     };
     fields.forEach((field) => { if (field && field.key && field.label) makeInput(field, field.key); });
 }
@@ -725,11 +726,14 @@ const DATE_FORMAT_PRESETS = [
 ];
 const DATE_FORMAT_VALUES = DATE_FORMAT_PRESETS.map((preset) => preset.pattern);
 const DATE_DEFAULT_PLACEHOLDER = "Enter Date";
+// Shown when a date field has no format chosen (and for the Event date in Settings).
+const DATE_DEFAULT_FORMAT = "DD-MM-YYYY";
 const MONTH_ABBREVIATIONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 function formatDateValue(value, format) {
     const text = String(value ?? "").trim();
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
-    if (!match || !DATE_FORMAT_VALUES.includes(format)) return text;
+    if (!match) return text;
+    if (!DATE_FORMAT_VALUES.includes(format)) format = DATE_DEFAULT_FORMAT;
     const [, year, month, day] = match;
     const monthName = MONTH_ABBREVIATIONS[Number(month) - 1] || month;
     return format.replace("YYYY", year).replace("Month Name", monthName).replace("MM", month).replace("DD", day);
@@ -737,7 +741,42 @@ function formatDateValue(value, format) {
 // Length of the longest text a date format can produce (month names are 3 letters, so every
 // date in one format has the same length). A blank format means ISO YYYY-MM-DD (10).
 function dateFormatLength(format) {
-    return DATE_FORMAT_VALUES.includes(format) ? formatDateValue("2026-12-31", format).length : 10;
+    return formatDateValue("2026-12-31", format).length;
+}
+// Turns a native <input type="date"> into one that shows its value in `format` (for example
+// 31-12-2026) while the calendar picker keeps working. The native input stays in the page with
+// its name / data attributes and always holds the ISO value (YYYY-MM-DD), so forms, FormData and
+// the API are unchanged; it is stretched invisibly over a read-only text box that shows the
+// formatted date. Setting `.value` from code or resetting the form refreshes the text box.
+function enhanceDateInput(dateInput, format) {
+    if (!dateInput || dateInput.dataset.dateEnhanced) return;
+    dateInput.dataset.dateEnhanced = "true";
+    const shell = document.createElement("span");
+    shell.className = "date-input";
+    const display = document.createElement("input");
+    display.type = "text";
+    display.className = "date-input__display";
+    display.readOnly = true;
+    display.tabIndex = -1;
+    display.autocomplete = "off";
+    display.placeholder = dateInput.getAttribute("placeholder") || DATE_DEFAULT_PLACEHOLDER;
+    display.setAttribute("aria-hidden", "true");
+    dateInput.classList.add("date-input__native");
+    dateInput.before(shell);
+    // The native input comes first so a surrounding <label> focuses it, not the text box.
+    shell.append(dateInput, display);
+    const sync = () => { display.value = formatDateValue(dateInput.value, format); };
+    const nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    Object.defineProperty(dateInput, "value", {
+        configurable: true,
+        get() { return nativeValue.get.call(this); },
+        set(next) { nativeValue.set.call(this, next); sync(); }
+    });
+    dateInput.addEventListener("input", sync);
+    dateInput.addEventListener("change", sync);
+    dateInput.addEventListener("click", () => { try { dateInput.showPicker(); } catch (error) { /* picker opens natively */ } });
+    if (dateInput.form) dateInput.form.addEventListener("reset", () => setTimeout(sync, 0));
+    sync();
 }
 // Phone ("tel") fields are fixed: exactly 10 digits. The editor hides the length and pattern
 // controls for them and the dashboard displays the stored 10 digits with a +91 prefix.
@@ -975,7 +1014,7 @@ function openCustomFieldModal(existingKey, onSaved) {
         });
         // The pattern box is a date-format picker for Date fields.
         overlay.querySelector("[data-pattern-label]").textContent = isDate ? "Date format" : "Custom validation pattern";
-        overlay.querySelector("[data-pattern-hint]").textContent = isDate ? "Pick a format below; leave blank for YYYY-MM-DD." : "Regular expression; leave blank for no custom pattern.";
+        overlay.querySelector("[data-pattern-hint]").textContent = isDate ? "Pick a format below. Default: DD-MM-YYYY." : "Regular expression; leave blank for no custom pattern.";
         overlay.querySelector("[data-preset-title]").textContent = isDate ? "Quick Select Date Formats" : "Quick Select Patterns";
         $("pattern").readOnly = isDate;
         $("pattern").placeholder = isDate ? "e.g. DD/MM/YYYY" : "e.g. [A-Z0-9]+";
@@ -985,7 +1024,7 @@ function openCustomFieldModal(existingKey, onSaved) {
             $("pattern").value = PHONE_FIELD_RULES.pattern;
         } else if (isDate) {
             // A regex is not a date format: keep the pattern only if it is a listed format.
-            if (!DATE_FORMAT_VALUES.includes($("pattern").value)) $("pattern").value = "";
+            if (!DATE_FORMAT_VALUES.includes($("pattern").value)) $("pattern").value = DATE_DEFAULT_FORMAT;
             if (!wasDate && !$("placeholder").value.trim()) $("placeholder").value = DATE_DEFAULT_PLACEHOLDER;
             syncDateLengths();
         } else if (wasPhone || wasDate) {
@@ -1037,7 +1076,7 @@ function openCustomFieldModal(existingKey, onSaved) {
     }
     patternInput.addEventListener("input", syncPresetState);
     overlay.querySelector("[data-pattern-clear]").addEventListener("click", () => {
-        patternInput.value = "";
+        patternInput.value = $("type").value === "date" ? DATE_DEFAULT_FORMAT : "";
         if ($("type").value === "date") syncDateLengths();
         syncPresetState();
         showError("");
@@ -1065,7 +1104,7 @@ function openCustomFieldModal(existingKey, onSaved) {
         const maxLength = isPhone ? PHONE_FIELD_RULES.max_length : (isDate ? dateFormatLength(datePattern) : Number($("max_length").value || 250));
         const minValue = $("min").value.trim();
         const maxValue = $("max").value.trim();
-        const pattern = isPhone ? PHONE_FIELD_RULES.pattern : $("pattern").value.trim();
+        const pattern = isPhone ? PHONE_FIELD_RULES.pattern : (isDate ? ($("pattern").value.trim() || DATE_DEFAULT_FORMAT) : $("pattern").value.trim());
         if (!label) return { error: "Enter a field label." };
         if (isDuplicateCustomLabel(label, customFieldsState, existing ? existing.key : null)) return { error: "A registration field with this label already exists." };
         if (type === "select" && !options.length) return { error: "Add at least one dropdown option." };
@@ -1269,6 +1308,7 @@ async function initSettingsPage() {
     const editor = document.getElementById("customFieldsEditor");
     const saveButton = document.getElementById("saveSettingsButton");
     initSettingsAccordion();
+    enhanceDateInput(form.elements.namedItem("event_date"), DATE_DEFAULT_FORMAT);
     try {
         const config = await parseJsonResponse(await authFetch("/api/settings", { cache: "no-store" }));
         populateSettingsForm(form, editor, config);
@@ -1782,6 +1822,11 @@ function initAdminPage() {
         };
         editFieldsContainer.innerHTML = `<label class="field">Name *<input id="editEntryName" name="name" required maxlength="120" value="${escapeHtml(guest.name || "")}"></label>` + definitions.map(makeControl).join("");
         editFieldsContainer.querySelectorAll("input[data-phone-digits]").forEach((input) => input.addEventListener("input", (event) => limitToPhoneDigits(input, event)));
+        definitions.forEach((field) => {
+            if (field.type !== "date") return;
+            const dateInput = Array.from(editFieldsContainer.querySelectorAll("input[type=date][data-edit-key]")).find((node) => node.dataset.editKey === String(field.key || ""));
+            if (dateInput) { dateInput.placeholder = field.placeholder || DATE_DEFAULT_PLACEHOLDER; enhanceDateInput(dateInput, field.pattern); }
+        });
         setMessage(editOverlay.querySelector("#editEntryError"), "");
         editOverlay.hidden = false;
         editOverlay.style.display = "grid";
