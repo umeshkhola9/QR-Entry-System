@@ -234,6 +234,7 @@ The backend validates field values during registration as well as the browser, s
 ## Dynamic registration fields (updated Option A)
 
 - **Name is the only built-in registration field.** Add all other fields from Settings → Registration fields.
+- The **Text** input type has two choices: **Single line** for short answers and **Multiple lines** for longer ones such as an address.
 - Each configured field can define its label/key, input type, options, required status, unique-value rule, search-field role, placeholder/help text, length/value limits, pattern, and layout width.
 - Mark one field as unique and searchable. The dashboard uses that field for search and creates table columns from the configured fields automatically.
 - Registration values for user-defined fields are stored in `guests.extra_data`.
