@@ -327,17 +327,13 @@ def clean_settings(payload: dict) -> dict:
     result["custom_fields"] = safe_fields
     # Name is the only built-in registration field. All other fields are user-defined.
     unique_fields = [f for f in safe_fields if f.get("unique")]
-    if not safe_fields:
-        result["search_field"] = ""
-    else:
-        selected_search = [f for f in safe_fields if f.get("search") and f.get("unique")]
-        if len(selected_search) > 1:
-            raise HTTPException(status_code=400, detail="Choose only one unique field for guest search.")
-        if not unique_fields:
-            raise HTTPException(status_code=400, detail="Mark at least one custom field as unique so guest records can be searched reliably.")
-        result["search_field"] = (selected_search[0] if selected_search else unique_fields[0])["key"]
-        for field in safe_fields:
-            field["search"] = field["key"] == result["search_field"]
+    selected_search = [f for f in unique_fields if f.get("search")]
+    if len(selected_search) > 1:
+        raise HTTPException(status_code=400, detail="Choose only one unique field for guest search.")
+    # With no unique field the dashboard searches by the built-in Name.
+    result["search_field"] = (selected_search or unique_fields)[0]["key"] if unique_fields else "name"
+    for field in safe_fields:
+        field["search"] = field["key"] == result["search_field"]
     return result
 
 app = FastAPI(
