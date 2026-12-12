@@ -2107,7 +2107,7 @@ function initAdminPage() {
             const blobUrl = window.URL.createObjectURL(blob);
             const link = document.createElement("a");
             link.href = blobUrl;
-            link.download = "qr_entry_system_backup.json";
+            link.download = "Entry_Desk_Backup.json";
             document.body.appendChild(link);
             link.click();
             link.remove();
