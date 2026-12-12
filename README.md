@@ -99,7 +99,7 @@ Toasts give instant feedback for every action. Each type has its own colour, ico
 |---|---|---|---|
 | `success` | Green, check | Entry allowed, pass issued, settings saved, signed in, guest deleted, import/export done | 3.8 s |
 | `error` | Red, cross | Invalid QR, failed requests, wrong password, camera unavailable, session expired | 6.5 s |
-| `warning` | Amber, triangle | Already-used pass, registration closed, offline, invalid import choice | 5.5 s |
+| `warning` | Amber, triangle | Already-used pass, registration closed, offline | 5.5 s |
 | `info` | Brand colour, "i" | Scanner ready, page locked, logged out, import cancelled, check-in undone | 4.2 s |
 
 **Behaviour:** desktop/tablet shows toasts top-right; phones (≤720px) show them full width below the header, safe-area aware. Hover, touch or focus pauses the timer; tap ✕ or swipe sideways to dismiss. A maximum of 4 show at once and identical messages are not duplicated. `prefers-reduced-motion` is respected.
@@ -242,7 +242,7 @@ The backend validates field values during registration as well as the browser, s
 
 ## JSON Backups
 
-Use **Export JSON** on the admin dashboard to download (as `Entry_Desk_Backup.json`) all guest records, attendance history, custom/dynamic field values, and application settings. Use **Import JSON** to restore a backup. ADD mode preserves current settings and skips existing QR tokens; REPLACE mode replaces entry records and restores settings when they are present in the file. Values of **Date** custom fields are exported and imported in the field's date format (DD-MM-YYYY by default, for example `31-12-2026`) and are stored internally as YYYY-MM-DD; on import DD-MM-YYYY and the other offered date formats are accepted, and a value that is not a valid date rejects the import with a clear message. Dynamic values are preserved in `extra_data`, including nested JSON values and fields unknown to the current form. Only `name` is required for an imported record, and a missing QR token is generated automatically. The importer accepts this app's versioned backup (`"format": "Entry_Desk_Backup"`, or `"qr-entry-system-backup"` in older files), a `{ "guests": [...] }` JSON object, or a bare JSON array of records. Back up current data before using REPLACE.
+Use **Export JSON** on the admin dashboard to download (as `Entry_Desk_Backup.json`) all guest records, attendance history, custom/dynamic field values, and application settings. Use **Import JSON** to restore a backup, then tap **A – Add**, **R – Replace** or **C – Cancel** (no typing needed). ADD mode preserves current settings and skips existing QR tokens; REPLACE mode replaces entry records and restores settings when they are present in the file. Values of **Date** custom fields are exported and imported in the field's date format (DD-MM-YYYY by default, for example `31-12-2026`) and are stored internally as YYYY-MM-DD; on import DD-MM-YYYY and the other offered date formats are accepted, and a value that is not a valid date rejects the import with a clear message. Dynamic values are preserved in `extra_data`, including nested JSON values and fields unknown to the current form. Only `name` is required for an imported record, and a missing QR token is generated automatically. The importer accepts this app's versioned backup (`"format": "Entry_Desk_Backup"`, or `"qr-entry-system-backup"` in older files), a `{ "guests": [...] }` JSON object, or a bare JSON array of records. Back up current data before using REPLACE.
 
 
 ## Render deployment note (PostgreSQL driver fix)
