@@ -147,7 +147,7 @@ def sanitize_input(value: str, field_name: str) -> str:
 Base.metadata.create_all(bind=engine)
 
 DEFAULT_SETTINGS = {
-    "event_name": "Annual Event 2026",
+    "event_name": "Entry Desk",
     "organization_name": "Your Organization",
     "event_date": "",
     "event_location": "",
@@ -271,7 +271,7 @@ def clean_settings(payload: dict) -> dict:
     return result
 
 app = FastAPI(
-    title="QR Entry System",
+    title="Entry Desk",
     description="FastAPI application for QR-based guest registration and entry verification.",
     version="1.0.0",
 )
@@ -670,7 +670,7 @@ def export_json_backup(
     return StreamingResponse(
         iter([content]),
         media_type="application/json; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="qr_entry_system_backup.json"', "Cache-Control": "no-store"},
+        headers={"Content-Disposition": 'attachment; filename="Entry_Desk_Backup.json"', "Cache-Control": "no-store"},
     )
 
 
