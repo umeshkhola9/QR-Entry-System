@@ -839,7 +839,7 @@ function cloneFields(fields) {
 
 // Generic Confirm / Cancel dialog (same overlay + card styling as the other
 // modals). Resolves true on Confirm and false on Cancel or Escape.
-function showConfirmDialog({ title, message, confirmLabel = "Confirm", cancelLabel = "Cancel", danger = false }) {
+function showConfirmDialog({ title, message, confirmLabel = "Confirm", cancelLabel = "Cancel", danger = false, confirmFirst = false }) {
     return new Promise((resolve) => {
         const previouslyFocused = document.activeElement;
         const overlay = document.createElement("div");
@@ -854,6 +854,7 @@ function showConfirmDialog({ title, message, confirmLabel = "Confirm", cancelLab
         const cancelButton = overlay.querySelector("[data-confirm-cancel]");
         okButton.textContent = confirmLabel;
         cancelButton.textContent = cancelLabel;
+        if (confirmFirst) cancelButton.before(okButton);
         const finish = (result) => {
             overlay.remove();
             if (previouslyFocused && typeof previouslyFocused.focus === "function" && document.contains(previouslyFocused)) previouslyFocused.focus();
@@ -925,15 +926,6 @@ function isDuplicateCustomLabel(label, fields, ignoreKey) {
     return fields.some((field) => field.key !== ignoreKey && String(field.label || "").trim().toLowerCase() === wanted);
 }
 
-// The "at least one unique field" rule is enforced by the server too; checking
-// here lets us explain it before anything is sent.
-function uniqueRuleMessage(fields) {
-    if (fields.length && !fields.some((field) => field.unique)) {
-        return "Mark at least one registration field as unique so the dashboard can search records reliably.";
-    }
-    return "";
-}
-
 // Normal (read-only) view: label + Edit + Remove only.
 function customFieldEditorRow(field = {}) {
     const row = document.createElement("div");
@@ -966,8 +958,6 @@ function renderCustomFieldList() {
 async function persistCustomFields(mutate) {
     const current = await parseJsonResponse(await authFetch("/api/settings", { cache: "no-store" }));
     const nextFields = mutate(cloneFields(current.custom_fields));
-    const ruleMessage = uniqueRuleMessage(nextFields);
-    if (ruleMessage) throw new Error(ruleMessage);
     current.custom_fields = nextFields;
     const saved = await parseJsonResponse(await authFetch("/api/settings", {
         method: "PUT",
@@ -1223,15 +1213,15 @@ function openCustomFieldModal(existingKey, onSaved) {
         if (!existing && customFieldsState.length >= CUSTOM_FIELD_MAX) { showError(`You can add up to ${CUSTOM_FIELD_MAX} custom fields.`); return; }
         const { error, value } = readForm();
         if (error) { showError(error); return; }
-        // Pre-check the unique rule against what the list will look like.
-        const preview = customFieldsState.filter((item) => !existing || item.key !== existing.key).concat([value]);
-        const ruleMessage = uniqueRuleMessage(preview);
-        if (ruleMessage) { showError(ruleMessage); return; }
+        // Tell the user when this edit removes the last unique field.
+        const losesUnique = Boolean(existing && existing.unique && !value.unique
+            && !customFieldsState.some((item) => item.key !== existing.key && item.unique));
+        const searchNote = losesUnique ? " No field will be unique, so the dashboard will search by Name." : "";
 
         const confirmed = await showConfirmDialog({
             title: existing ? "Save changes to this field?" : "Save this custom field?",
             message: existing
-                ? `Do you really want to save your changes to “${value.label}”? The updated field will be used on the registration form right away.`
+                ? `Do you really want to save your changes to “${value.label}”? The updated field will be used on the registration form right away.${searchNote}`
                 : `Do you really want to add “${value.label}” to the registration form? It will be available to participants right away.`,
             confirmLabel: "Confirm"
         });
@@ -1269,9 +1259,15 @@ function openCustomFieldModal(existingKey, onSaved) {
 async function removeCustomField(key, onDone, onError) {
     const field = customFieldsState.find((item) => item.key === key);
     if (!field) return;
-    const ruleMessage = uniqueRuleMessage(customFieldsState.filter((item) => item.key !== key));
-    if (ruleMessage) { onError(`“${field.label}” is the only unique field. Mark another field as unique before removing it.`); return; }
-    const confirmed = await showConfirmDialog({
+    const isOnlyUnique = field.unique && !customFieldsState.some((item) => item.key !== key && item.unique);
+    const confirmed = await showConfirmDialog(isOnlyUnique ? {
+        title: "Delete unique field?",
+        message: `“${field.label}” is the only unique field. If you delete this field, the Name will be used to search in the dashboard, or you can mark another field as unique later.`,
+        confirmLabel: "OK Delete",
+        cancelLabel: "Make Other Field Unique",
+        confirmFirst: true,
+        danger: true
+    } : {
         title: "Remove this field?",
         message: `Do you really want to remove “${field.label}”? It will no longer appear on the registration form. Answers already collected are not deleted.`,
         confirmLabel: "Remove",
@@ -1443,8 +1439,6 @@ async function initSettingsPage() {
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
         const payload = settingsSnapshot(form, editor);
-        const ruleMessage = uniqueRuleMessage(customFieldsState);
-        if (ruleMessage) { notify(message, ruleMessage, "error"); return; }
         setButtonLoading(saveButton, true, "Saving...");
         saveButton.disabled = true;
         try {
@@ -1972,7 +1966,7 @@ function initAdminPage() {
             guests = guestData;
             adminFields = publicConfig.custom_fields || [];
             adminSearchField = publicConfig.search_field || (adminFields.find(f => f.unique)?.key || "name");
-            adminFieldLabels = Object.fromEntries(adminFields.map(f=>[f.key,f.label||f.key]));
+            adminFieldLabels = { name: "Name", ...Object.fromEntries(adminFields.map(f=>[f.key,f.label||f.key])) };
             guestSearch.placeholder = `Search by ${adminFieldLabels[adminSearchField] || adminSearchField}`;
             guestSearch.setAttribute("aria-label", guestSearch.placeholder);
             updateAdminStats(guests);
