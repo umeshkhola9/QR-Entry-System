@@ -674,6 +674,12 @@ document.addEventListener("click", (event) => {
     if (button && button.type === "submit" && button.form) button.form.querySelectorAll("input[type=email]").forEach(setEmailMessage);
 }, true);
 
+// Label text for the Edit popup; required fields get a red * after it.
+function requiredLabel(field) {
+    const text = escapeHtml(field.label || field.key || "");
+    return field.required ? `${text} <span class="required-mark" aria-hidden="true">*</span>` : text;
+}
+
 function renderCustomRegistrationFields(fields) {
     const form = document.getElementById("registrationForm");
     if (!form) return;
@@ -683,7 +689,16 @@ function renderCustomRegistrationFields(fields) {
         const wrapper = document.createElement("label");
         wrapper.className = `field ${field.width === "half" ? "configured-half" : field.width === "third" ? "configured-third" : "configured-full"}`;
         wrapper.dataset.customRegistrationField = "true";
-        wrapper.append(document.createTextNode(field.label || key));
+        if (field.required) {
+            // Required fields get a red * after the label (shared look with the Edit popup).
+            const labelText = document.createElement("span");
+            const mark = document.createElement("span");
+            mark.className = "required-mark"; mark.setAttribute("aria-hidden", "true"); mark.textContent = " *";
+            labelText.append(document.createTextNode(field.label || key), mark);
+            wrapper.append(labelText);
+        } else {
+            wrapper.append(document.createTextNode(field.label || key));
+        }
         let input;
         const type = field.type || "text";
         if (type === "select") {
@@ -2008,17 +2023,17 @@ function initAdminPage() {
             const value = extra[key] ?? "";
             const type = field.type || "text";
             const id = `editField_${key.replace(/[^A-Za-z0-9_-]/g, "_")}`;
-            if (type === "checkbox") { const isOn = value === true || String(value).toLowerCase() === "true"; return `<label class="field" for="${escapeHtml(id)}"><span>${escapeHtml(field.label || key)}</span><input id="${escapeHtml(id)}" type="checkbox" data-edit-key="${escapeHtml(key)}" data-true-text="${escapeHtml(checkboxText(field, true))}" data-false-text="${escapeHtml(checkboxText(field, false))}" ${isOn ? "checked" : ""} ${field.required ? "required" : ""}><span class="checkbox-state" data-checkbox-state>${escapeHtml(checkboxText(field, isOn))}</span></label>`; }
+            if (type === "checkbox") { const isOn = value === true || String(value).toLowerCase() === "true"; return `<label class="field" for="${escapeHtml(id)}"><span>${requiredLabel(field)}</span><input id="${escapeHtml(id)}" type="checkbox" data-edit-key="${escapeHtml(key)}" data-true-text="${escapeHtml(checkboxText(field, true))}" data-false-text="${escapeHtml(checkboxText(field, false))}" ${isOn ? "checked" : ""} ${field.required ? "required" : ""}><span class="checkbox-state" data-checkbox-state>${escapeHtml(checkboxText(field, isOn))}</span></label>`; }
             if (type === "select") {
                 const options = (field.options || []).map(option => `<option value="${escapeHtml(option)}" ${String(value) === String(option) ? "selected" : ""}>${escapeHtml(option)}</option>`).join("");
-                return `<label class="field">${escapeHtml(field.label || key)}${field.required ? " *" : ""}<select id="${escapeHtml(id)}" data-edit-key="${escapeHtml(key)}" ${field.required ? "required" : ""}><option value="">Select…</option>${options}</select></label>`;
+                return `<label class="field">${requiredLabel(field)}<select id="${escapeHtml(id)}" data-edit-key="${escapeHtml(key)}" ${field.required ? "required" : ""}><option value="">Select…</option>${options}</select></label>`;
             }
-            if (type === "textarea") return `<label class="field">${escapeHtml(field.label || key)}${field.required ? " *" : ""}<textarea id="${escapeHtml(id)}" data-edit-key="${escapeHtml(key)}" maxlength="${Number(field.max_length || 5000)}" ${field.required ? "required" : ""}>${escapeHtml(value)}</textarea></label>`;
+            if (type === "textarea") return `<label class="field">${requiredLabel(field)}<textarea id="${escapeHtml(id)}" data-edit-key="${escapeHtml(key)}" maxlength="${Number(field.max_length || 5000)}" ${field.required ? "required" : ""}>${escapeHtml(value)}</textarea></label>`;
             const supported = ["text", "email", "tel", "number", "date", "url"].includes(type) ? type : "text";
-            if (supported === "tel") return `<label class="field">${escapeHtml(field.label || key)}${field.required ? " *" : ""}<input id="${escapeHtml(id)}" type="tel" data-edit-key="${escapeHtml(key)}" data-phone-digits value="${escapeHtml(value)}" inputmode="numeric" minlength="10" pattern="[0-9]{10}" title="Enter exactly 10 digits" ${field.required ? "required" : ""}></label>`;
-            return `<label class="field">${escapeHtml(field.label || key)}${field.required ? " *" : ""}<input id="${escapeHtml(id)}" type="${supported}" data-edit-key="${escapeHtml(key)}" value="${escapeHtml(value)}" maxlength="${supported === "number" ? "" : Number(field.max_length || 5000)}" ${field.required ? "required" : ""} ${field.min !== undefined && field.min !== null ? `min="${escapeHtml(field.min)}"` : ""} ${field.max !== undefined && field.max !== null ? `max="${escapeHtml(field.max)}"` : ""}></label>`;
+            if (supported === "tel") return `<label class="field">${requiredLabel(field)}<input id="${escapeHtml(id)}" type="tel" data-edit-key="${escapeHtml(key)}" data-phone-digits value="${escapeHtml(value)}" inputmode="numeric" minlength="10" pattern="[0-9]{10}" title="Enter exactly 10 digits" ${field.required ? "required" : ""}></label>`;
+            return `<label class="field">${requiredLabel(field)}<input id="${escapeHtml(id)}" type="${supported}" data-edit-key="${escapeHtml(key)}" value="${escapeHtml(value)}" maxlength="${supported === "number" ? "" : Number(field.max_length || 5000)}" ${field.required ? "required" : ""} ${field.min !== undefined && field.min !== null ? `min="${escapeHtml(field.min)}"` : ""} ${field.max !== undefined && field.max !== null ? `max="${escapeHtml(field.max)}"` : ""}></label>`;
         };
-        editFieldsContainer.innerHTML = `<label class="field">Name *<input id="editEntryName" name="name" required maxlength="120" value="${escapeHtml(guest.name || "")}"></label>` + definitions.map(makeControl).join("");
+        editFieldsContainer.innerHTML = `<label class="field">Name <span class="required-mark" aria-hidden="true">*</span><input id="editEntryName" name="name" required maxlength="120" value="${escapeHtml(guest.name || "")}"></label>` + definitions.map(makeControl).join("");
         editFieldsContainer.querySelectorAll('input[type="checkbox"][data-edit-key]').forEach((box) => box.addEventListener("change", () => {
             const state = box.parentElement.querySelector("[data-checkbox-state]");
             if (state) state.textContent = box.checked ? box.dataset.trueText : box.dataset.falseText;
