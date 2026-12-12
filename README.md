@@ -1,4 +1,4 @@
-# 🎟️ QR Entry System
+# 🎟️ Entry Desk
 
 A **FastAPI + PostgreSQL/SQLite** web application for managing guest registration, QR-based entry passes, and live gate verification at any event. It provides a password-protected admin dashboard for tracking attendance in real time, plus a mobile-friendly scanner for volunteers at the gate.
 
@@ -205,7 +205,7 @@ Settings include:
 4. Use **Add custom field** to collect extra participant information. Field keys should start with a lowercase letter and use only lowercase letters, numbers, and underscores (for example, `department`). Dropdown options are comma-separated.
 5. Click **Save settings**. New registrations will use the updated form and settings.
 
-Settings are persisted in the `app_settings` database table. Extra registration values are stored as JSON in each guest's `extra_data` field and included in JSON backups. Existing guest fields and records are retained. The backend enforces the registration-open switch and required custom fields; the UI alone is not relied on for these checks.
+Settings are persisted in the `app_settings` database table. The default event name is **Entry Desk**. Extra registration values are stored as JSON in each guest's `extra_data` field and included in JSON backups. Existing guest fields and records are retained. The backend enforces the registration-open switch and required custom fields; the UI alone is not relied on for these checks.
 
 The settings API is `GET /api/settings` and `PUT /api/settings` (admin-authenticated). `GET /public-config` exposes only the event settings needed by public-facing pages.
 
@@ -240,7 +240,7 @@ The backend validates field values during registration as well as the browser, s
 
 ## JSON Backups
 
-Use **Export JSON** on the admin dashboard to download all guest records, attendance history, custom/dynamic field values, and application settings. Use **Import JSON** to restore a backup. ADD mode preserves current settings and skips existing QR tokens; REPLACE mode replaces entry records and restores settings when they are present in the file. Values of **Date** custom fields are exported and imported in the field's date format (DD-MM-YYYY by default, for example `31-12-2026`) and are stored internally as YYYY-MM-DD; on import DD-MM-YYYY and the other offered date formats are accepted, and a value that is not a valid date rejects the import with a clear message. Dynamic values are preserved in `extra_data`, including nested JSON values and fields unknown to the current form. Only `name` is required for an imported record, and a missing QR token is generated automatically. The importer accepts this app's versioned backup, a `{ "guests": [...] }` JSON object, or a bare JSON array of records. Back up current data before using REPLACE.
+Use **Export JSON** on the admin dashboard to download (as `Entry_Desk_Backup.json`) all guest records, attendance history, custom/dynamic field values, and application settings. Use **Import JSON** to restore a backup. ADD mode preserves current settings and skips existing QR tokens; REPLACE mode replaces entry records and restores settings when they are present in the file. Values of **Date** custom fields are exported and imported in the field's date format (DD-MM-YYYY by default, for example `31-12-2026`) and are stored internally as YYYY-MM-DD; on import DD-MM-YYYY and the other offered date formats are accepted, and a value that is not a valid date rejects the import with a clear message. Dynamic values are preserved in `extra_data`, including nested JSON values and fields unknown to the current form. Only `name` is required for an imported record, and a missing QR token is generated automatically. The importer accepts this app's versioned backup, a `{ "guests": [...] }` JSON object, or a bare JSON array of records. Back up current data before using REPLACE.
 
 
 ## Render deployment note (PostgreSQL driver fix)

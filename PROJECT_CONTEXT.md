@@ -1,4 +1,4 @@
-# PROJECT_CONTEXT — QR Entry System
+# PROJECT_CONTEXT — Entry Desk
 
 Technical reference for developers and AI coding agents. It describes the **current** code only: no history, no dates, no change log.
 Locate code by **function name** (`grep -n "name" file`), not by line number.
@@ -27,7 +27,7 @@ Locate code by **function name** (`grep -n "name" file`), not by line number.
 - **Purpose:** event entry management. Attendees self-register on a public page and receive a unique single-use QR pass. Staff (one shared admin password) scan passes at the gate, manage the guest list (manual check-in, undo, edit, delete, WhatsApp share, JSON backup/restore) and configure event details, branding, registration fields and scanner feedback.
 - **Architecture:** one FastAPI process serves the JSON API, the HTML pages and the static frontend (same origin). No frontend build step.
 - **Users:** public (Home, Register); staff (Scanner, Dashboard, Settings).
-- **Built-in defaults:** event name "Annual Event 2026", organization "Your Organization", UI brand fallback "Entry Desk"; all overridden by saved settings.
+- **Built-in defaults:** event name "Entry Desk", organization "Your Organization", UI brand fallback "Entry Desk"; all overridden by saved settings.
 
 ---
 
@@ -181,7 +181,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | POST `/manual-entry/{guest_id}` | Admin | `manual_entry` | – | `{status: VALID\|USED, message, entry_at}` | 404 |
 | POST `/reset-entry/{guest_id}` | Admin | `reset_entry` | – | `{message, entry_at:null}` | 404 |
 | GET `/guests` | Admin | `get_guests` | – | list of guests, newest first (includes `token`, `extra_data`) | no pagination |
-| GET `/export-json` | Admin | `export_json_backup` | – | download `qr_entry_system_backup.json` (raw stored values, no `+91`; values of `date` custom fields are written in the field's display format, `DD-MM-YYYY` by default, instead of ISO; the file re-imports unchanged) | format below |
+| GET `/export-json` | Admin | `export_json_backup` | – | download `Entry_Desk_Backup.json` (raw stored values, no `+91`; values of `date` custom fields are written in the field's display format, `DD-MM-YYYY` by default, instead of ISO; the file re-imports unchanged) | format below |
 | POST `/import-json` | Admin | `import_json_backup` | multipart `file` (.json) + `mode` = `add`\|`replace` | `{message, imported, skipped, settings_imported}` | 400 invalid; 413 too large |
 | PUT `/guest/{guest_id}` | Admin | `edit_guest` | `{name, extra_data}` | updated guest | 400/404/500 |
 | DELETE `/guest/{guest_id}` | Admin | `delete_guest` | – | `{message}` | 404/500 |
