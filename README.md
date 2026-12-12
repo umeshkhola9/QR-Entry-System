@@ -223,7 +223,7 @@ After replacing the project files, restart the FastAPI app and hard-refresh the 
 
 ## Configurable registration fields (Option A update)
 
-The Settings page now supports editing the built-in fields other than **Name** and configuring custom fields. Field options include input type, label, placeholder, help text, layout width, required status, uniqueness, minimum/maximum length, numeric minimum/maximum, and a custom regular-expression pattern. Dropdown options can be configured for dropdown custom fields.
+The Settings page now supports editing the built-in fields other than **Name** and configuring custom fields. Field options include input type, label, placeholder, help text, layout width, required status, uniqueness, minimum/maximum length, numeric minimum/maximum, and a custom regular-expression pattern. For **Date** fields the length options are hidden and the pattern box is replaced by a choice of date formats (for example DD/MM/YYYY); dates are always stored as YYYY-MM-DD and shown in the chosen format on the dashboard. Dropdown options can be configured for dropdown custom fields.
 
 Mark a field **Unique / no duplicates** to reject values already used by another registration. Choose **Use for guest search** on one unique field to make it the dashboard's automatic search key. If no search field is explicitly chosen, the first unique field is used. The Name field is intentionally fixed.
 
