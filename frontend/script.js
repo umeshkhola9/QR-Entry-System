@@ -1793,6 +1793,11 @@ function guestFieldValue(guest, key) {
     if (key === "name") return extra !== undefined && extra !== null && extra !== "" ? extra : guest.name;
     return extra !== undefined && extra !== null ? extra : "";
 }
+// True when the guest has something filled in for this field (an unticked checkbox counts as empty).
+function hasFieldEntry(guest, key) {
+    const value = guestFieldValue(guest, key);
+    return value !== false && String(value ?? "").trim() !== "";
+}
 function renderGuests(guests, activeFilter) {
     const tableBody = document.getElementById("guestsTableBody");
     const tableHead = document.getElementById("guestsTableHead");
@@ -1810,7 +1815,9 @@ function renderGuests(guests, activeFilter) {
         {key:"name", label:"Name"},
         ...adminFields.map(field => ({key:field.key, label:field.label || field.key, type:field.type, pattern:field.pattern})),
         ...extraColumns.filter(key => !configuredKeys.has(key)).map(key => ({key, label:key}))
-    ];
+    // A field with no entry in any record gets no column (the Edit form still shows it).
+    // All records are checked, so columns do not change while searching or filtering.
+    ].filter(col => col.key === "name" || guests.some(guest => hasFieldEntry(guest, col.key)));
     if (tableHead) tableHead.innerHTML = [...columns.map(col => `<th>${escapeHtml(col.label)}</th>`), "<th>Status</th>", "<th>QR</th>", "<th>Registered</th>", "<th>Entered</th>", "<th>Actions</th>"].join("");
     const filteredGuests = guests.filter(guest => {
         const searchText = String(guestFieldValue(guest, adminSearchField) ?? "").toLowerCase();
@@ -1966,6 +1973,8 @@ function initAdminPage() {
             guests = guestData;
             adminFields = publicConfig.custom_fields || [];
             adminSearchField = publicConfig.search_field || (adminFields.find(f => f.unique)?.key || "name");
+            // Do not search by a field that is hidden because it has no entries.
+            if (!guests.some(guest => hasFieldEntry(guest, adminSearchField))) adminSearchField = "name";
             adminFieldLabels = { name: "Name", ...Object.fromEntries(adminFields.map(f=>[f.key,f.label||f.key])) };
             guestSearch.placeholder = `Search by ${adminFieldLabels[adminSearchField] || adminSearchField}`;
             guestSearch.setAttribute("aria-label", guestSearch.placeholder);
