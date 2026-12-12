@@ -988,7 +988,7 @@ function openCustomFieldModal(existingKey, onSaved) {
         <form id="cfForm" class="auth-form" novalidate>
             <div class="form-grid field-editor-grid">
                 <label class="field">Field label<input data-prop="label" maxlength="80" placeholder="e.g. Company" autocomplete="off" required></label>
-                <label class="field">Input type<select data-prop="type"><option value="text">Text</option><option value="email">Email</option><option value="tel">Phone</option><option value="number">Number</option><option value="date">Date</option><option value="url">Website URL</option><option value="select">Dropdown</option><option value="checkbox">Checkbox</option></select></label>
+                <label class="field">Input type<select data-prop="type"><option value="text">Text</option><option value="number">Number</option><option value="tel">Phone</option><option value="select">Dropdown</option><option value="date">Date</option><option value="email">Email</option><option value="url">Website URL</option><option value="checkbox">Checkbox</option></select></label>
                 <fieldset class="field line-mode" data-line-mode><legend>Text lines</legend><div class="line-mode__options">
                     <label><input type="radio" name="cfLines" value="text" checked>Single line</label>
                     <label><input type="radio" name="cfLines" value="textarea">Multiple lines</label>
