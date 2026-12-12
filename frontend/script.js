@@ -977,7 +977,11 @@ function openCustomFieldModal(existingKey, onSaved) {
         <form id="cfForm" class="auth-form" novalidate>
             <div class="form-grid field-editor-grid">
                 <label class="field">Field label<input data-prop="label" maxlength="80" placeholder="e.g. Company" autocomplete="off" required></label>
-                <label class="field">Input type<select data-prop="type"><option value="text">Short text</option><option value="textarea">Long text</option><option value="email">Email</option><option value="tel">Phone</option><option value="number">Number</option><option value="date">Date</option><option value="url">Website URL</option><option value="select">Dropdown</option><option value="checkbox">Checkbox</option></select></label>
+                <label class="field">Input type<select data-prop="type"><option value="text">Text</option><option value="email">Email</option><option value="tel">Phone</option><option value="number">Number</option><option value="date">Date</option><option value="url">Website URL</option><option value="select">Dropdown</option><option value="checkbox">Checkbox</option></select></label>
+                <fieldset class="field line-mode" data-line-mode><legend>Text lines</legend><div class="line-mode__options">
+                    <label><input type="radio" name="cfLines" value="text" checked>Single line</label>
+                    <label><input type="radio" name="cfLines" value="textarea">Multiple lines</label>
+                </div></fieldset>
                 <label class="field">Layout width<select data-prop="width"><option value="full">Full width</option><option value="half">Half width</option><option value="third">One-third width</option></select></label>
                 <label class="field custom-options">Dropdown options<input data-prop="options" placeholder="Speaker, Sponsor, Visitor"><small>Separate options with commas.</small></label>
             </div>
@@ -1008,7 +1012,9 @@ function openCustomFieldModal(existingKey, onSaved) {
         ? "Update this field. Existing registrations keep their saved answers."
         : "Create a field participants will fill in when they register.";
     $("label").value = field.label || "";
-    $("type").value = field.type || "text";
+    // "textarea" is stored as its own type; the popup shows it as Text + Multiple lines.
+    $("type").value = field.type === "textarea" ? "text" : field.type || "text";
+    overlay.querySelector(`[name="cfLines"][value="${field.type === "textarea" ? "textarea" : "text"}"]`).checked = true;
     $("width").value = field.width || "full";
     $("options").value = (field.options || []).join(", ");
     $("placeholder").value = field.placeholder || "";
@@ -1040,6 +1046,7 @@ function openCustomFieldModal(existingKey, onSaved) {
         const isPhone = type === "tel";
         const isDate = type === "date";
         const isSelect = type === "select";
+        overlay.querySelector("[data-line-mode]").hidden = type !== "text";
         overlay.querySelector(".custom-options").hidden = type !== "select";
         overlay.querySelectorAll("[data-number-only]").forEach((node) => { node.hidden = type !== "number"; });
         // Phone hides length / pattern (fixed 10 digits). Date hides length and help text.
@@ -1134,7 +1141,8 @@ function openCustomFieldModal(existingKey, onSaved) {
     // Reads the form into a field object and returns { error } or { value }.
     const readForm = () => {
         const label = $("label").value.trim();
-        const type = $("type").value;
+        const selected = $("type").value;
+        const type = selected === "text" ? overlay.querySelector('[name="cfLines"]:checked').value : selected;
         const options = $("options").value.split(",").map((item) => item.trim()).filter(Boolean);
         const isPhone = type === "tel";
         const isDate = type === "date";
