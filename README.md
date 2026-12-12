@@ -10,6 +10,7 @@ A **FastAPI + PostgreSQL/SQLite** web application for managing guest registratio
 - **One-Time Entry Verification** — Each QR code can only be used once; duplicate scans are automatically rejected.
 - **Gap Between Scans** — The server refuses another scan from the same login for 3 seconds (configurable with `SCAN_COOLDOWN_SECONDS`) and the scanner shows a countdown.
 - **Admin Dashboard** — View live stats (total, used, remaining), search by your chosen unique field, filter by status, manually mark/reset entries, and delete records.
+- **Gap-free Guest IDs** — IDs are always 1, 2, 3 … N and are renumbered automatically after a delete or import. The QR token never changes, so issued passes keep working.
 - **JSON Backup & Restore** — Export all guest records and app settings to a JSON backup, then import it in ADD or REPLACE mode.
 - **Password-Protected Access** — Registration, Scanner, Admin, and Settings pages are locked behind a shared admin password (session-based).
 - **Theme Support** — Light, dark, and system-based themes, adjustable from the Settings page.
@@ -80,11 +81,12 @@ All pages except the 404 page require the admin password before content is shown
 | `POST` | `/register` | Register a new guest and generate a QR token |
 | `GET` | `/qr/{token}` | Returns the QR code image for a given token |
 | `POST` | `/verify` | Verify a scanned token and mark entry as used |
-| `POST` | `/manual-entry/{guest_id}` | Manually mark a guest as present |
-| `POST` | `/reset-entry/{guest_id}` | Reset a guest's entry status |
+| `POST` | `/manual-entry/{guest_id}?token=` | Manually mark a guest as present |
+| `POST` | `/reset-entry/{guest_id}?token=` | Reset a guest's entry status |
 | `POST` | `/login` | Authenticate with the admin password and receive a JWT |
 | `GET` | `/guests` | List all registered guests (admin, requires JWT) |
-| `DELETE` | `/guest/{guest_id}` | Delete a guest record (admin, requires JWT) |
+| `PUT` | `/guest/{guest_id}?token=` | Edit a guest record (admin, requires JWT) |
+| `DELETE` | `/guest/{guest_id}?token=` | Delete a guest record (admin, requires JWT) |
 | `GET` | `/export-json` | Export all guest records and app settings as a JSON backup (admin, requires JWT) |
 | `POST` | `/import-json` | Import a validated JSON backup in ADD or REPLACE mode (admin, requires JWT) |
 | `GET` | `/health` | Health check endpoint used for uptime monitoring |

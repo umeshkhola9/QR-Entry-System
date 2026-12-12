@@ -93,7 +93,7 @@ Engine is set by `DATABASE_URL`; the code targets **PostgreSQL** (SQLite is unve
 ### Table `guests` (model `Guest`)
 | Column | Type | Notes |
 |---|---|---|
-| id | Integer PK, indexed | |
+| id | Integer PK, indexed | always 1..N with no gaps; assigned by the app (`next_guest_id`), renumbered by `renumber_guests` on startup, delete, registration and ADD import. Not a permanent identifier: use `token` |
 | name | String(120), NOT NULL | the only built-in registration field |
 | token | String(20), unique, indexed, NOT NULL | QR payload; 10–15 chars `A-Z0-9` when generated here |
 | is_used | Boolean, NOT NULL, default False | true after check-in |
@@ -179,13 +179,13 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | GET `/qr/{token}` | Public | `get_qr` | path token | PNG (`Cache-Control: private, no-store`) | 404 if token fails `is_valid_token`; does **not** check the DB |
 | POST `/register` | Public | `register_guest` → `_register_guest` | `{name, extra_data:{}}` | 201 `{message, token, qr_code_url:"/qr/<token>"}` | 403 closed; 400 validation/duplicate; 429 rate limit |
 | POST `/verify` | Admin | `verify_qr` | `{token}` (1–20 chars) | `{status: VALID\|INVALID\|USED, message, cooldown_seconds, guest}` (`guest` = `{name, extra_data}` only on VALID and only when `scanner_guest_popup` is on, otherwise null; HTTP 200 for all; 429 during the scan gap) | atomic `UPDATE … WHERE token=? AND is_used=false`, sets `entry_at` |
-| POST `/manual-entry/{guest_id}` | Admin | `manual_entry` | – | `{status: VALID\|USED, message, entry_at}` | 404 |
-| POST `/reset-entry/{guest_id}` | Admin | `reset_entry` | – | `{message, entry_at:null}` | 404 |
-| GET `/guests` | Admin | `get_guests` | – | list of guests, newest first (includes `token`, `extra_data`) | no pagination |
+| POST `/manual-entry/{guest_id}?token=` | Admin | `manual_entry` | – | `{status: VALID\|USED, message, entry_at}` | 409 |
+| POST `/reset-entry/{guest_id}?token=` | Admin | `reset_entry` | – | `{message, entry_at:null}` | 409 |
+| GET `/guests` | Admin | `get_guests` | – | list of guests, by `id` ascending (includes `token`, `extra_data`) | no pagination |
 | GET `/export-json` | Admin | `export_json_backup` | – | download `Entry_Desk_Backup.json` (raw stored values, no `+91`; values of `date` custom fields are written in the field's display format, `DD-MM-YYYY` by default, instead of ISO; the file re-imports unchanged) | format below |
 | POST `/import-json` | Admin | `import_json_backup` | multipart `file` (.json) + `mode` = `add`\|`replace` | `{message, imported, skipped, settings_imported}` | 400 invalid; 413 too large |
-| PUT `/guest/{guest_id}` | Admin | `edit_guest` | `{name, extra_data}` | updated guest | 400/404/500 |
-| DELETE `/guest/{guest_id}` | Admin | `delete_guest` | – | `{message}` | 404/500 |
+| PUT `/guest/{guest_id}?token=` | Admin | `edit_guest` | `{name, extra_data}` | updated guest | 400/409/500 |
+| DELETE `/guest/{guest_id}?token=` | Admin | `delete_guest` | – | `{message}` | 409/500; renumbers remaining ids |
 | GET `/static/*` | Public | `StaticFiles` mount | – | everything in `frontend/` | |
 | any 404 | – | `custom_404_handler` | – | `404.html` (status 404) | also replaces JSON 404s from API handlers |
 
@@ -196,8 +196,8 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 **Backup format** (`/export-json`): `{"format":"Entry_Desk_Backup","version":1,"exported_at":ISO,"data":{"guests":[{id,name,token,is_used,created_at,entry_at,extra_data}],"app_settings":{…}}}`.
 
 **Import accepts** that format, also with `"format":"qr-entry-system-backup"` (version must be 1 for either), or `{"guests":[…]}` / `{"data":[…]}` (+ optional `app_settings`), or a bare array. Per record: `name` required (≤120); extra top-level keys are folded into `extra_data`; missing `token` → generated; invalid or duplicate token → 400; `is_used` strings `true/1/yes/used`; used without `entry_at` → `entry_at=created_at`; unused → `entry_at=None`.
-- **ADD:** skips tokens already in the DB, drops `id`, keeps current settings.
-- **REPLACE:** deletes all guests, inserts file records (with their `id`s), overwrites settings if present.
+- **ADD:** skips tokens already in the DB, ignores file `id`s and continues the current numbering, keeps current settings.
+- **REPLACE:** deletes all guests, inserts file records numbered 1..N in the order of their file `id`s (records without an integer `id` last), overwrites settings if present.
 
 **Pydantic models** (`schemas.py`): `LoginRequest{password}`, `LoginResponse{access_token,token_type}`, `RegisterGuestRequest{name(1–120),extra_data}`, `RegisterGuestResponse{message,token,qr_code_url}`, `VerifyQRRequest{token(1–20)}`, `VerifyQRResponse{status,message,cooldown_seconds,guest?}`, `EntryActionResponse{status,message,entry_at}`, `ResetEntryResponse{message,entry_at}`, `GuestResponse{id,name,token,is_used,created_at,entry_at,extra_data}`. Extra request fields are ignored.
 
@@ -209,11 +209,12 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 |---|---|---|---|
 | `sanitize_input(value, field_name)` | main.py | strip; reject empty (400) | `_register_guest`, `verify_qr` |
 | `DEFAULT_SETTINGS` | main.py | settings defaults and the set of valid keys | `get_settings`, `clean_settings` |
+| `renumber_guests`, `next_guest_id`, `get_guest_checked` | main.py | keep ids 1..N; next free id; load by id and confirm `token` (409 on mismatch) | startup, register, delete, import, manual/reset/edit |
 | `get_settings(db)` | main.py | load row id=1 (create if missing), merge known keys over defaults | `public_config`, `read_settings`, `_register_guest`, `edit_guest` |
 | `clean_settings(payload)` | main.py | validate/normalise all settings, custom fields, logo URL (local `/path` or http(s)), hex colour, search-field rules | `update_settings` |
 | `security_middleware` | main.py | body-size guard + security headers | every request |
 | `custom_404_handler` | main.py | serves `404.html` | all 404s |
-| `register_guest` / `_register_guest` | main.py | rate limit + process-wide `_register_lock`; validate against `custom_fields`; generate unique token; insert | `/register` |
+| `register_guest` / `_register_guest` | main.py | rate limit + process-wide `_guest_lock` (shared with manual/reset/edit/delete/import); validate against `custom_fields`; generate unique token; insert | `/register` |
 | `verify_qr` | main.py | apply scan gap, then call `_verify_token` | `/verify` |
 | `_verify_token` | main.py | atomic check-in by token | `verify_qr` |
 | `manual_entry`, `reset_entry` | main.py | set / clear `is_used` and `entry_at` | dashboard |
@@ -291,7 +292,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 - **Authentication:** `protectPage` → if a valid unexpired `sessionStorage.jwt` exists, show the page (after the "Welcome back" modal if the navigation was a reload); otherwise show the login overlay → `POST /login` → store `access_token` → page init. Staff calls use `authFetch`; a 401 clears the token and reloads. Any failed login response (including 429/500) shows the same "password isn't right" message.
 - **Registration:** `register.html` form (`name` + dynamic custom inputs) → `initRegistrationPage` builds `{name, extra_data}` (checkbox → boolean, others → string) → `POST /register` → `{token, qr_code_url}` → ticket shows `<img src="/qr/<token>">`, the token text and a download link → `GET /qr/{token}`. Typing again after issue resets the ticket.
 - **Scan:** `protectPage(initScannerPage)` → wait for `Html5Qrcode` (CDN) → camera (`environment`, fallback `user`) → decoded text → `verifyToken` (ignored while a request or countdown is running) → `POST /verify` → `VALID|INVALID|USED` → `playScannerFeedback` + `setScanStatus` → `holdScanner` counts down `cooldown_seconds` (2 s if 0 or the request fails; a 429 waits `Retry-After` silently).
-- **Dashboard:** `loadGuests` fetches `GET /guests` (auth) and `GET /public-config` in parallel → `adminFields`, `adminSearchField` → `renderGuests` builds columns: Name + configured fields (columns of type `tel` display a stored 10-digit number as `+91 <number>` through `formatPhoneWithCountryCode`; stored data, search and the Edit form stay the raw digits) + any extra keys found in the data + Status / QR / Registered / Entered / Actions. Actions (each result shows a toast; Undo and Delete first ask `showConfirmDialog`): Enter (`/manual-entry/{id}`), Undo (`/reset-entry/{id}`), Edit (`PUT /guest/{id}`), WhatsApp (`https://wa.me/<phone>?text=…` with an absolute `/qr/<token>` link), Delete (`DELETE /guest/{id}`), Export (`GET /export-json`), Import (`window.prompt` A/R/C, then `showConfirmDialog` for REPLACE → `POST /import-json`).
+- **Dashboard:** `loadGuests` fetches `GET /guests` (auth) and `GET /public-config` in parallel → `adminFields`, `adminSearchField` → `renderGuests` builds columns: ID + Name + configured fields (columns of type `tel` display a stored 10-digit number as `+91 <number>` through `formatPhoneWithCountryCode`; stored data, search and the Edit form stay the raw digits) + any extra keys found in the data + Status / QR / Registered / Entered / Actions. Actions (each result shows a toast; Undo and Delete first ask `showConfirmDialog`): Enter (`/manual-entry/{id}?token=`), Undo (`/reset-entry/{id}?token=`), Edit (`PUT /guest/{id}?token=`), WhatsApp (`https://wa.me/<phone>?text=…` with an absolute `/qr/<token>` link), Delete (`DELETE /guest/{id}?token=`), Export (`GET /export-json`), Import (`window.prompt` A/R/C, then `showConfirmDialog` for REPLACE → `POST /import-json`).
 - **Settings:** `initSettingsPage` → `GET /api/settings` → `populateSettingsForm` → edits (dirty tracking, live theme/brand preview) → custom fields are managed separately: Add / Edit open a popup, Save asks for confirmation, Remove asks for confirmation, and each confirmed change is saved at once with `persistCustomFields` (fresh `GET /api/settings`, change applied to that list, `PUT /api/settings` with the other settings exactly as stored, so unsaved edits elsewhere in the form are not saved) → the "Save settings" bar saves the remaining settings with `PUT /api/settings` after a ≥1-unique check → `clean_settings` → response replaces `appConfig` → `applyAppConfig`. Other devices pick the change up on their next `/public-config` fetch.
 
 ### 9.2 Coupling rules (change both sides together)
@@ -350,7 +351,7 @@ uvicorn backend.main:app --reload
 - Run from the project root: imports are `backend.*` and `BASE_DIR` is the parent of `backend/`. Open `http://127.0.0.1:8000/`. `--env-file .env` is optional because `.env` loads automatically.
 - Camera access needs `localhost` or HTTPS.
 - **Production:** Python runtime, `pip install -r requirements.txt`, PostgreSQL, the env vars from §5.1, and `uvicorn backend.main:app --host 0.0.0.0 --port $PORT`. Health check path: `/health`. The hosting platform is not defined in the repo (the code and README assume a Render-style host with `postgres://` URLs).
-- **Single worker recommended:** `_register_lock` and both rate limiters are per process.
+- **Single worker recommended:** `_guest_lock` and both rate limiters are per process.
 - The database is not backed up by the app; use dashboard Export and/or provider backups.
 - **Manual smoke test:** (1) `/health` returns ok; (2) register a guest on `/register` and download the QR; (3) log in on `/scanner`, scan once → "Entry allowed", again → "Already used"; (4) `/admin` lists the guest and Undo / Enter / Edit / Delete work; (5) Export, then Import (Add) a small file; (6) save a change in `/settings` and confirm `/register` reflects it.
 
@@ -385,9 +386,9 @@ uvicorn backend.main:app --reload
 |---|---|---|
 | L-1 | WhatsApp phone cleanup uses regex `/\\D/g` (a literal backslash + `D`), so non-digits are **not** stripped and only plain digit strings work. It also hard-codes country code `91` for 10-digit numbers. | `initAdminPage` share branch |
 | L-2 | `@app.exception_handler(404)` returns the HTML 404 page for **all** 404s, including API `HTTPException(404)` (`/qr/<bad>`, record not found). | `custom_404_handler` |
-| L-3 | Import REPLACE writes `app_settings` from the file without `clean_settings`; explicit `id`s are inserted, which on PostgreSQL does not advance the id sequence (possible later duplicate-key errors). ADD mode does not enforce custom-field uniqueness. | `import_json_backup` |
+| L-3 | Import REPLACE writes `app_settings` from the file without `clean_settings`; ADD mode does not enforce custom-field uniqueness. | `import_json_backup` |
 | L-4 | `created_at` / `entry_at` are naive server-local times, but `formatDate` appends `Z` (treats them as UTC). Correct only if the server runs in UTC. | `models.py`, `formatDate` |
-| L-5 | `_register_lock`, the rate limiters and the scan gap are in-process; multiple workers/instances lose the guarantees (duplicate unique values possible; limits multiply). | `main.py`, `auth.py` |
+| L-5 | `_guest_lock`, the rate limiters and the scan gap are in-process; multiple workers/instances lose the guarantees (duplicate unique values possible; limits multiply). | `main.py`, `auth.py` |
 | L-6 | `_register_guest` and `edit_guest` load all guests to check uniqueness (O(n) per request); `/guests` has no pagination. | `main.py` |
 | L-7 | Nothing writes `localStorage.theme`; `loadTheme()` applies "system" first, then `applyAppConfig` applies the saved theme (possible brief flash). The OS-theme listener re-applies "system" even if light/dark is configured. | `script.js` theme section |
 | L-8 | Dashboard buttons read "Import" / "Export" in `admin.html` but JS resets them to "Import JSON" / "Export JSON" after first use. | `admin.html`, `initAdminPage` |
