@@ -237,7 +237,7 @@ The backend validates field values during registration as well as the browser, s
 - **Layout width** is picked with **Full**, **Half** or **One-third** radio buttons. It applies on wider screens; phones show every field full width.
 - The **Text** input type has two choices: **Single line** for short answers and **Multiple lines** for longer ones such as an address.
 - Each configured field can define its label/key, input type, options, required status, unique-value rule, search-field role, placeholder/help text, length/value limits, pattern, and layout width.
-- Optionally mark one field as unique and searchable. The dashboard uses that field (otherwise Name) for search and creates table columns from the configured fields automatically.
+- Optionally mark one field as unique and searchable. The dashboard uses that field (otherwise Name) for search and creates table columns from the configured fields automatically. A field that has no entry in any record is hidden from the dashboard table (it still appears when you edit an entry), and if that is the search field, search uses Name.
 - Registration values for user-defined fields are stored in `guests.extra_data`.
 - Back up the database before updating. Test the new field configuration and duplicate rules against a copy of existing registration data before using it at a live event.
 - The Settings categories use a single-open accordion: opening one category closes the others. All categories are closed by default when the page loads.
