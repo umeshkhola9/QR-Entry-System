@@ -10,7 +10,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -43,7 +43,8 @@ validate_auth_config()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-_register_lock = threading.Lock()
+# Serialises every operation that reads or changes guest ids.
+_guest_lock = threading.Lock()
 
 # Display formats offered for Date custom fields (stored values are always ISO YYYY-MM-DD).
 # "Month Name" is shown as a 3-letter month (e.g. Dec).
@@ -145,6 +146,44 @@ def sanitize_input(value: str, field_name: str) -> str:
 
 (BASE_DIR / "frontend").mkdir(parents=True, exist_ok=True)
 Base.metadata.create_all(bind=engine)
+
+
+def renumber_guests(db: Session) -> None:
+    """Make guest ids exactly 1..N, keeping their current order. Does not commit."""
+    ids = db.execute(select(Guest.id).order_by(Guest.id.asc())).scalars().all()
+    changes = [(old, new) for new, old in enumerate(ids, start=1) if old != new]
+    if not changes:
+        return
+    # Two passes through unused negative ids, so the primary key never collides.
+    base = min(0, ids[0])
+    to_temp = [(old, base - new) for old, new in changes]
+    to_final = [(base - new, new) for _old, new in changes]
+    for current, target in to_temp + to_final:
+        db.execute(
+            update(Guest).where(Guest.id == current).values(id=target)
+            .execution_options(synchronize_session=False)
+        )
+    db.expire_all()
+
+
+def next_guest_id(db: Session) -> int:
+    return (db.execute(select(func.max(Guest.id))).scalar() or 0) + 1
+
+
+def get_guest_checked(db: Session, guest_id: int, token: str) -> Guest:
+    """Ids shift after a delete or import, so confirm the id still means the same guest."""
+    guest = db.get(Guest, guest_id)
+    if guest is None or guest.token != token:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The guest list has changed. Tap Refresh and try again.",
+        )
+    return guest
+
+
+with Session(engine) as startup_db:
+    renumber_guests(startup_db)
+    startup_db.commit()
 
 DEFAULT_SETTINGS = {
     "event_name": "Entry Desk",
@@ -416,7 +455,7 @@ def register_guest(payload: RegisterGuestRequest, request: Request, db: Session 
         )
     # Serialise the duplicate check and insert so concurrent requests cannot both
     # claim the same unique value.
-    with _register_lock:
+    with _guest_lock:
         return _register_guest(payload, db)
 
 
@@ -476,9 +515,9 @@ def _register_guest(payload: RegisterGuestRequest, db: Session) -> RegisterGuest
     while db.execute(select(Guest).where(Guest.token == token)).scalar_one_or_none():
         token = generate_token()
 
-    guest = Guest(name=name, token=token, extra_data=extra_data)
-
     try:
+        renumber_guests(db)
+        guest = Guest(id=next_guest_id(db), name=name, token=token, extra_data=extra_data)
         db.add(guest)
         db.flush()
         db.commit()
@@ -567,61 +606,61 @@ def _verify_token(payload: VerifyQRRequest, db: Session) -> VerifyQRResponse:
 @app.post("/manual-entry/{guest_id}", response_model=EntryActionResponse)
 def manual_entry(
     guest_id: int,
+    token: str,
     db: Session = Depends(get_db),
     _admin: str = Depends(require_admin),
 ) -> EntryActionResponse:
-    guest = db.get(Guest, guest_id)
-    if guest is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guest not found.")
+    with _guest_lock:
+        guest = get_guest_checked(db, guest_id, token)
 
-    if guest.is_used:
+        if guest.is_used:
+            return EntryActionResponse(
+                status="USED",
+                message="Guest is already marked present.",
+                entry_at=guest.entry_at,
+            )
+
+        try:
+            guest.is_used = True
+            guest.entry_at = guest.entry_at or datetime.now()
+            db.commit()
+            db.refresh(guest)
+        except Exception as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to mark the guest present.",
+            ) from exc
+
         return EntryActionResponse(
-            status="USED",
-            message="Guest is already marked present.",
+            status="VALID",
+            message="Guest marked present successfully.",
             entry_at=guest.entry_at,
         )
-
-    try:
-        guest.is_used = True
-        guest.entry_at = guest.entry_at or datetime.now()
-        db.commit()
-        db.refresh(guest)
-    except Exception as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to mark the guest present.",
-        ) from exc
-
-    return EntryActionResponse(
-        status="VALID",
-        message="Guest marked present successfully.",
-        entry_at=guest.entry_at,
-    )
 
 
 @app.post("/reset-entry/{guest_id}", response_model=ResetEntryResponse)
 def reset_entry(
     guest_id: int,
+    token: str,
     db: Session = Depends(get_db),
     _admin: str = Depends(require_admin),
 ) -> ResetEntryResponse:
-    guest = db.get(Guest, guest_id)
-    if guest is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guest not found.")
+    with _guest_lock:
+        guest = get_guest_checked(db, guest_id, token)
 
-    try:
-        guest.is_used = False
-        guest.entry_at = None
-        db.commit()
-    except Exception as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to reset the guest entry.",
-        ) from exc
+        try:
+            guest.is_used = False
+            guest.entry_at = None
+            db.commit()
+        except Exception as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to reset the guest entry.",
+            ) from exc
 
-    return ResetEntryResponse(message="Entry reset successfully.", entry_at=None)
+        return ResetEntryResponse(message="Entry reset successfully.", entry_at=None)
 
 
 @app.get("/guests", response_model=List[GuestResponse])
@@ -629,7 +668,7 @@ def get_guests(
     db: Session = Depends(get_db),
     _admin: str = Depends(require_admin),
 ) -> List[GuestResponse]:
-    return db.execute(select(Guest).order_by(Guest.created_at.desc())).scalars().all()
+    return db.execute(select(Guest).order_by(Guest.id.asc())).scalars().all()
 
 
 @app.get("/export-json")
@@ -812,148 +851,158 @@ async def import_json_backup(
             "entry_at": entry_at, "extra_data": extra,
         })
 
-    try:
-        if mode == "replace":
-            db.execute(delete(Guest))
-            for item in parsed:
-                db.add(Guest(**item))
-            if settings_config is not None:
-                row = db.get(AppSettings, 1)
-                if row is None:
-                    db.add(AppSettings(id=1, config=settings_config))
-                else:
-                    row.config = settings_config
-            db.commit()
-            return {"message": "JSON backup restored successfully.", "imported": len(parsed), "skipped": 0, "settings_imported": settings_config is not None}
+    with _guest_lock:
+        try:
+            if mode == "replace":
+                db.execute(delete(Guest))
+                # Keep the file's order, but number the records 1..N.
+                ordered = sorted(
+                    parsed,
+                    key=lambda item: (0, item["id"]) if type(item["id"]) is int else (1, 0),
+                )
+                for new_id, item in enumerate(ordered, start=1):
+                    db.add(Guest(**{**item, "id": new_id}))
+                if settings_config is not None:
+                    row = db.get(AppSettings, 1)
+                    if row is None:
+                        db.add(AppSettings(id=1, config=settings_config))
+                    else:
+                        row.config = settings_config
+                db.commit()
+                return {"message": "JSON backup restored successfully.", "imported": len(parsed), "skipped": 0, "settings_imported": settings_config is not None}
 
-        existing_tokens = set(db.execute(select(Guest.token)).scalars().all())
-        imported = skipped = 0
-        for item in parsed:
-            if item["token"] in existing_tokens:
-                skipped += 1
-                continue
-            # Database IDs are local; always allocate a fresh ID in ADD mode.
-            item.pop("id", None)
-            db.add(Guest(**item))
-            existing_tokens.add(item["token"])
-            imported += 1
-        db.commit()
-        return {"message": "JSON data imported successfully. Dynamic fields were preserved; current app settings were kept in ADD mode.", "imported": imported, "skipped": skipped, "settings_imported": False}
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(status_code=400, detail="Import conflicts with existing database records. No changes were saved.") from exc
-    except Exception:
-        db.rollback()
-        raise
+            existing_tokens = set(db.execute(select(Guest.token)).scalars().all())
+            imported = skipped = 0
+            renumber_guests(db)
+            new_id = next_guest_id(db)
+            for item in parsed:
+                if item["token"] in existing_tokens:
+                    skipped += 1
+                    continue
+                # Database IDs are local; ADD mode continues the current numbering.
+                db.add(Guest(**{**item, "id": new_id}))
+                new_id += 1
+                existing_tokens.add(item["token"])
+                imported += 1
+            db.commit()
+            return {"message": "JSON data imported successfully. Dynamic fields were preserved; current app settings were kept in ADD mode.", "imported": imported, "skipped": skipped, "settings_imported": False}
+        except IntegrityError as exc:
+            db.rollback()
+            raise HTTPException(status_code=400, detail="Import conflicts with existing database records. No changes were saved.") from exc
+        except Exception:
+            db.rollback()
+            raise
 
 
 @app.put("/guest/{guest_id}")
 def edit_guest(
     guest_id: int,
+    token: str,
     payload: Dict[str, Any],
     db: Session = Depends(get_db),
     _admin: str = Depends(require_admin),
 ) -> GuestResponse:
     """Edit an existing dynamic entry without changing its QR or attendance history."""
-    guest = db.get(Guest, guest_id)
-    if guest is None:
-        raise HTTPException(status_code=404, detail="Entry not found.")
+    with _guest_lock:
+        guest = get_guest_checked(db, guest_id, token)
 
-    if "name" not in payload or not isinstance(payload.get("extra_data", {}), dict):
-        raise HTTPException(status_code=400, detail="Entry data must include a name and an extra_data object.")
-    name = str(payload.get("name", "")).strip()
-    if not name:
-        raise HTTPException(status_code=400, detail="Name cannot be empty.")
-    if len(name) > 120:
-        raise HTTPException(status_code=400, detail="Name must be 120 characters or fewer.")
+        if "name" not in payload or not isinstance(payload.get("extra_data", {}), dict):
+            raise HTTPException(status_code=400, detail="Entry data must include a name and an extra_data object.")
+        name = str(payload.get("name", "")).strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="Name cannot be empty.")
+        if len(name) > 120:
+            raise HTTPException(status_code=400, detail="Name must be 120 characters or fewer.")
 
-    old_extra = dict(guest.extra_data or {})
-    new_extra = dict(payload.get("extra_data") or {})
-    # Merge submitted editable values into existing dynamic data so an edit can
-    # never accidentally discard fields unknown to the current UI.
-    old_extra.update(new_extra)
-    new_extra = old_extra
+        old_extra = dict(guest.extra_data or {})
+        new_extra = dict(payload.get("extra_data") or {})
+        # Merge submitted editable values into existing dynamic data so an edit can
+        # never accidentally discard fields unknown to the current UI.
+        old_extra.update(new_extra)
+        new_extra = old_extra
 
-    settings = get_settings(db)
-    definitions = settings.get("custom_fields", [])
-    existing_guests = db.execute(select(Guest).where(Guest.id != guest_id)).scalars().all()
-    for field in definitions:
-        key = field.get("key")
-        if not key:
-            continue
-        label = field.get("label", key)
-        value = new_extra.get(key, False if field.get("type") == "checkbox" else "")
-        text_value = str(value).strip() if value is not None else ""
-        if field.get("required") and (not text_value or (field.get("type") == "checkbox" and value is not True)):
-            raise HTTPException(status_code=400, detail=f"{label} is required.")
-        if field.get("type") == "checkbox":
-            if field.get("unique") and value is True and any((other.extra_data or {}).get(key) is True for other in existing_guests):
+        settings = get_settings(db)
+        definitions = settings.get("custom_fields", [])
+        existing_guests = db.execute(select(Guest).where(Guest.id != guest_id)).scalars().all()
+        for field in definitions:
+            key = field.get("key")
+            if not key:
+                continue
+            label = field.get("label", key)
+            value = new_extra.get(key, False if field.get("type") == "checkbox" else "")
+            text_value = str(value).strip() if value is not None else ""
+            if field.get("required") and (not text_value or (field.get("type") == "checkbox" and value is not True)):
+                raise HTTPException(status_code=400, detail=f"{label} is required.")
+            if field.get("type") == "checkbox":
+                if field.get("unique") and value is True and any((other.extra_data or {}).get(key) is True for other in existing_guests):
+                    raise HTTPException(status_code=400, detail=f"{label} must be unique; this value is already in use.")
+                new_extra[key] = bool(value)
+                continue
+            if not text_value:
+                continue
+            if field.get("type") == "tel" and not re.fullmatch(r"[0-9]{10}", text_value):
+                raise HTTPException(status_code=400, detail=f"{label} must be exactly 10 digits.")
+            if field.get("type") == "date":
+                try: datetime.strptime(text_value, "%Y-%m-%d")
+                except ValueError: raise HTTPException(status_code=400, detail=f"Enter a valid date for {label}.")
+            elif field.get("type") != "select":  # dropdowns are checked against their options
+                if len(text_value) < int(field.get("min_length", 0) or 0) or len(text_value) > int(field.get("max_length", 5000) or 5000):
+                    raise HTTPException(status_code=400, detail=f"{label} must be between {field.get('min_length', 0)} and {field.get('max_length', 5000)} characters.")
+                if field.get("pattern") and not re.fullmatch(field["pattern"], text_value):
+                    raise HTTPException(status_code=400, detail=f"{label} has an invalid format.")
+            if field.get("type") == "email" and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", text_value):
+                raise HTTPException(status_code=400, detail=f"Enter a valid {label.lower()}.")
+            if field.get("type") == "select" and text_value not in field.get("options", []):
+                raise HTTPException(status_code=400, detail=f"Invalid value for {label}.")
+            if field.get("type") == "number":
+                try:
+                    number_value = float(text_value)
+                except ValueError:
+                    raise HTTPException(status_code=400, detail=f"{label} must be a number.")
+                if field.get("min") is not None and number_value < field["min"]:
+                    raise HTTPException(status_code=400, detail=f"{label} must be at least {field['min']}.")
+                if field.get("max") is not None and number_value > field["max"]:
+                    raise HTTPException(status_code=400, detail=f"{label} must be at most {field['max']}.")
+            if field.get("unique") and any(
+                str((other.extra_data or {}).get(key, getattr(other, key, ""))).strip().casefold() == text_value.casefold()
+                for other in existing_guests
+            ):
                 raise HTTPException(status_code=400, detail=f"{label} must be unique; this value is already in use.")
-            new_extra[key] = bool(value)
-            continue
-        if not text_value:
-            continue
-        if field.get("type") == "tel" and not re.fullmatch(r"[0-9]{10}", text_value):
-            raise HTTPException(status_code=400, detail=f"{label} must be exactly 10 digits.")
-        if field.get("type") == "date":
-            try: datetime.strptime(text_value, "%Y-%m-%d")
-            except ValueError: raise HTTPException(status_code=400, detail=f"Enter a valid date for {label}.")
-        elif field.get("type") != "select":  # dropdowns are checked against their options
-            if len(text_value) < int(field.get("min_length", 0) or 0) or len(text_value) > int(field.get("max_length", 5000) or 5000):
-                raise HTTPException(status_code=400, detail=f"{label} must be between {field.get('min_length', 0)} and {field.get('max_length', 5000)} characters.")
-            if field.get("pattern") and not re.fullmatch(field["pattern"], text_value):
-                raise HTTPException(status_code=400, detail=f"{label} has an invalid format.")
-        if field.get("type") == "email" and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", text_value):
-            raise HTTPException(status_code=400, detail=f"Enter a valid {label.lower()}.")
-        if field.get("type") == "select" and text_value not in field.get("options", []):
-            raise HTTPException(status_code=400, detail=f"Invalid value for {label}.")
-        if field.get("type") == "number":
-            try:
-                number_value = float(text_value)
-            except ValueError:
-                raise HTTPException(status_code=400, detail=f"{label} must be a number.")
-            if field.get("min") is not None and number_value < field["min"]:
-                raise HTTPException(status_code=400, detail=f"{label} must be at least {field['min']}.")
-            if field.get("max") is not None and number_value > field["max"]:
-                raise HTTPException(status_code=400, detail=f"{label} must be at most {field['max']}.")
-        if field.get("unique") and any(
-            str((other.extra_data or {}).get(key, getattr(other, key, ""))).strip().casefold() == text_value.casefold()
-            for other in existing_guests
-        ):
-            raise HTTPException(status_code=400, detail=f"{label} must be unique; this value is already in use.")
 
-    guest.name = name
-    guest.extra_data = new_extra
-    try:
-        db.commit()
-        db.refresh(guest)
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(status_code=400, detail="This entry conflicts with an existing unique value.") from exc
-    except Exception as exc:
-        db.rollback()
-        raise HTTPException(status_code=500, detail="Failed to update the entry.") from exc
-    return guest
+        guest.name = name
+        guest.extra_data = new_extra
+        try:
+            db.commit()
+            db.refresh(guest)
+        except IntegrityError as exc:
+            db.rollback()
+            raise HTTPException(status_code=400, detail="This entry conflicts with an existing unique value.") from exc
+        except Exception as exc:
+            db.rollback()
+            raise HTTPException(status_code=500, detail="Failed to update the entry.") from exc
+        return guest
 
 
 @app.delete("/guest/{guest_id}")
 def delete_guest(
     guest_id: int,
+    token: str,
     db: Session = Depends(get_db),
     _admin: str = Depends(require_admin),
 ) -> dict:
-    guest = db.get(Guest, guest_id)
-    if guest is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guest not found.")
+    with _guest_lock:
+        guest = get_guest_checked(db, guest_id, token)
 
-    try:
-        db.delete(guest)
-        db.commit()
-    except Exception as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to delete the guest record.",
-        ) from exc
+        try:
+            db.delete(guest)
+            db.flush()
+            renumber_guests(db)
+            db.commit()
+        except Exception as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to delete the guest record.",
+            ) from exc
 
-    return {"message": "Guest deleted successfully."}
+        return {"message": "Guest deleted successfully."}
