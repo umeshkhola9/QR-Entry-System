@@ -114,6 +114,7 @@ Keys (all defined in `DEFAULT_SETTINGS`): `event_name`, `organization_name`, `ev
 - `key`: first letter forced uppercase; regex `[A-Z][A-Za-z0-9_]{0,39}`; not `name` / `extra_data` (case-insensitive); unique case-insensitively.
 - `label` (required, ≤80), `type` ∈ `text,email,tel,number,select,textarea,date,url,checkbox` (unknown → `text`), `required`, `unique`, `search`, `placeholder` (≤160), `help_text` (≤250).
 - **Text type:** the popup has one *Text* input type with *Single line* / *Multiple lines* radio buttons; they save `type` as `text` / `textarea`.
+- **Layout width:** chosen in the popup with *Full* / *Half* / *One-third* radio buttons (`full` / `half` / `third`); small screens show every field full width.
 - `options`: select only; ≤30 unique items, ≤100 chars each; select needs ≥1.
 - **Dropdown type (`select`):** `clean_settings` sets `min_length` / `max_length` to the shortest / longest option length and forces `help_text=""` and `pattern=""`, whatever the payload contains. `_register_guest` and `edit_guest` skip the length and pattern checks and validate membership in `options`. The registration form shows no help text for it.
 - `min_length` (0–500), `max_length` (1–5000, default 250; min ≤ max), `min` / `max` (numbers or null; min ≤ max), `pattern` (≤200 chars, must compile; applied as a full-string match, see *Pattern presets* below; for `date` fields it holds a date-format token instead, see *Date type*), `width` ∈ `full,half,third`.
