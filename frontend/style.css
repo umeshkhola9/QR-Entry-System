@@ -109,6 +109,8 @@ input[type="checkbox"]{width:20px;height:20px;min-height:20px;padding:0;accent-c
 input[type="color"]{padding:3px;cursor:pointer}
 input[type="search"]::-webkit-search-cancel-button{cursor:pointer}
 .field:has(>input[type="checkbox"]){display:flex;align-items:center;gap:10px;min-height:48px}
+.checkbox-state{font-weight:600;color:var(--ink)}
+.checkbox-length-note{margin:0;font-weight:400;font-size:.82rem;line-height:1.45;color:var(--ink-2)}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:28px}
 .inline-message{min-height:20px;font-size:.9rem;font-weight:600;color:var(--ink-2);line-height:1.45}
 .inline-message:empty{display:none}

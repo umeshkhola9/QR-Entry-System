@@ -699,13 +699,13 @@ function renderCustomRegistrationFields(fields) {
         input.name = `custom_${key}`;
         input.dataset.customKey = key;
         input.required = Boolean(field.required && type !== "checkbox");
-        input.placeholder = field.placeholder || (type === "date" ? DATE_DEFAULT_PLACEHOLDER : "");
+        if (type !== "checkbox") input.placeholder = field.placeholder || (type === "date" ? DATE_DEFAULT_PLACEHOLDER : "");
         if (type === "checkbox") { input.value = "true"; input.required = Boolean(field.required); }
-        if (type !== "date" && type !== "select" && field.min_length) input.minLength = Number(field.min_length);
-        if (type !== "date" && type !== "select" && field.max_length) input.maxLength = Number(field.max_length);
+        if (!["date", "select", "checkbox"].includes(type) && field.min_length) input.minLength = Number(field.min_length);
+        if (!["date", "select", "checkbox"].includes(type) && field.max_length) input.maxLength = Number(field.max_length);
         if (field.min !== null && field.min !== undefined && field.min !== "") input.min = field.min;
         if (field.max !== null && field.max !== undefined && field.max !== "") input.max = field.max;
-        if (field.pattern && !["date", "select", "email"].includes(type)) input.pattern = field.pattern;
+        if (field.pattern && !["date", "select", "email", "checkbox"].includes(type)) input.pattern = field.pattern;
         if (type === "tel") {
             // Phone: exactly 10 digits typed by the user; "+91" is only added when displayed.
             input.inputMode = "numeric"; input.autocomplete = "tel-national";
@@ -714,7 +714,15 @@ function renderCustomRegistrationFields(fields) {
             input.addEventListener("input", (event) => limitToPhoneDigits(input, event));
         }
         wrapper.append(input);
-        if (field.help_text && type !== "date" && type !== "select") { const small = document.createElement("small"); small.textContent = field.help_text; wrapper.append(small); }
+        if (type === "checkbox") {
+            // Shows the false text while unticked and the true text while ticked.
+            const state = document.createElement("span");
+            state.className = "checkbox-state";
+            state.textContent = checkboxText(field, input.checked);
+            input.addEventListener("change", () => { state.textContent = checkboxText(field, input.checked); });
+            wrapper.append(state);
+        }
+        if (field.help_text && type !== "date" && type !== "select" && type !== "checkbox") { const small = document.createElement("small"); small.textContent = field.help_text; wrapper.append(small); }
         form.insertBefore(wrapper, submit);
         if (type === "date") enhanceDateInput(input, field.pattern);
     };
@@ -812,6 +820,12 @@ function enhanceDateInput(dateInput, format) {
 }
 // Phone ("tel") fields are fixed: exactly 10 digits. The editor hides the length and pattern
 // controls for them and the dashboard displays the stored 10 digits with a +91 prefix.
+const CHECKBOX_DEFAULT_TRUE_TEXT = "Yes";
+const CHECKBOX_DEFAULT_FALSE_TEXT = "No";
+// Text shown for a checkbox value: the field's own true / false text (default Yes / No).
+function checkboxText(field, value) {
+    return value === true ? ((field && field.true_text) || CHECKBOX_DEFAULT_TRUE_TEXT) : ((field && field.false_text) || CHECKBOX_DEFAULT_FALSE_TEXT);
+}
 const PHONE_FIELD_RULES = { min_length: 10, max_length: 10, pattern: "[0-9]+" };
 function formatPhoneWithCountryCode(value) {
     const text = String(value ?? "").trim();
@@ -985,16 +999,19 @@ function openCustomFieldModal(existingKey, onSaved) {
                     <label><input type="radio" name="cfWidth" value="third">One-third</label>
                 </div></fieldset>
                 <label class="field custom-options">Dropdown options<input data-prop="options" placeholder="Speaker, Sponsor, Visitor"><small>Separate options with commas.</small></label>
+                <label class="field" data-checkbox-only>Text when value is true<input data-prop="true_text" maxlength="100" placeholder="e.g. Yes" autocomplete="off"><small>Shown when the box is ticked.</small></label>
+                <label class="field" data-checkbox-only>Text when value is false<input data-prop="false_text" maxlength="100" placeholder="e.g. No" autocomplete="off"><small>Shown when the box is not ticked.</small></label>
+                <p class="field checkbox-length-note" data-checkbox-only data-checkbox-lengths aria-live="polite"></p>
             </div>
             <details class="field-advanced"><summary>More options</summary><div class="form-grid field-editor-grid">
-                <label class="field">Placeholder<input data-prop="placeholder" maxlength="160" placeholder="e.g. Enter company name"></label>
-                <label class="field" data-date-hidden data-select-hidden>Help text<input data-prop="help_text" maxlength="250" placeholder="Shown below the field"></label>
-                <label class="field" data-phone-hidden data-date-hidden data-select-hidden>Minimum length<input data-prop="min_length" type="number" min="0" max="500"></label>
-                <label class="field" data-phone-hidden data-date-hidden data-select-hidden>Maximum length<input data-prop="max_length" type="number" min="1" max="5000"></label>
+                <label class="field" data-checkbox-hidden>Placeholder<input data-prop="placeholder" maxlength="160" placeholder="e.g. Enter company name"></label>
+                <label class="field" data-date-hidden data-select-hidden data-checkbox-hidden>Help text<input data-prop="help_text" maxlength="250" placeholder="Shown below the field"></label>
+                <label class="field" data-phone-hidden data-date-hidden data-select-hidden data-checkbox-hidden>Minimum length<input data-prop="min_length" type="number" min="0" max="500"></label>
+                <label class="field" data-phone-hidden data-date-hidden data-select-hidden data-checkbox-hidden>Maximum length<input data-prop="max_length" type="number" min="1" max="5000"></label>
                 <label class="field" data-number-only>Minimum value<input data-prop="min" type="number" step="any" placeholder="No minimum"></label>
                 <label class="field" data-number-only>Maximum value<input data-prop="max" type="number" step="any" placeholder="No maximum"></label>
-                <label class="field pattern-field" data-phone-hidden data-select-hidden data-email-hidden><span data-pattern-label>Custom validation pattern</span><input data-prop="pattern" maxlength="200" placeholder="e.g. [A-Z0-9]+"><small data-pattern-hint>Regular expression; leave blank for no custom pattern.</small></label>
-                <div class="pattern-presets" data-phone-hidden data-select-hidden data-email-hidden role="group" aria-labelledby="cfPresetTitle">
+                <label class="field pattern-field" data-phone-hidden data-select-hidden data-email-hidden data-checkbox-hidden><span data-pattern-label>Custom validation pattern</span><input data-prop="pattern" maxlength="200" placeholder="e.g. [A-Z0-9]+"><small data-pattern-hint>Regular expression; leave blank for no custom pattern.</small></label>
+                <div class="pattern-presets" data-phone-hidden data-select-hidden data-email-hidden data-checkbox-hidden role="group" aria-labelledby="cfPresetTitle">
                     <div class="pattern-presets__head"><span class="pattern-presets__title" id="cfPresetTitle" data-preset-title>Quick Select Patterns</span><button type="button" class="btn btn--sm" data-pattern-clear aria-label="Clear the validation pattern">Clear</button></div>
                     <div class="pattern-presets__grid" data-pattern-presets></div>
                 </div>
@@ -1021,6 +1038,8 @@ function openCustomFieldModal(existingKey, onSaved) {
     $("options").value = (field.options || []).join(", ");
     $("placeholder").value = field.placeholder || "";
     $("help_text").value = field.help_text || "";
+    $("true_text").value = field.true_text || CHECKBOX_DEFAULT_TRUE_TEXT;
+    $("false_text").value = field.false_text || CHECKBOX_DEFAULT_FALSE_TEXT;
     $("min_length").value = Number(field.min_length || 0);
     $("max_length").value = Number(field.max_length || 250);
     $("min").value = field.min ?? "";
@@ -1037,6 +1056,18 @@ function openCustomFieldModal(existingKey, onSaved) {
     let wasPhone = false;
     let wasDate = false;
     let wasSelect = false;
+    let wasCheckbox = false;
+    // Checkbox fields: the length limits follow the shorter and longer of the true / false texts.
+    const checkboxLengths = () => {
+        const lengths = [$("true_text").value.trim(), $("false_text").value.trim()].map((text) => [...text].length);
+        return { min: Math.min(...lengths), max: Math.max(...lengths) };
+    };
+    const syncCheckboxLengths = () => {
+        const { min, max } = checkboxLengths();
+        $("min_length").value = min;
+        $("max_length").value = max;
+        overlay.querySelector("[data-checkbox-lengths]").textContent = `Length limits are set automatically from these two texts: minimum ${min}, maximum ${max} characters.`;
+    };
     // Date fields store min/max length equal to the chosen format's length (hidden inputs).
     const syncDateLengths = () => {
         const length = dateFormatLength($("pattern").value.trim());
@@ -1049,13 +1080,17 @@ function openCustomFieldModal(existingKey, onSaved) {
         const isDate = type === "date";
         const isSelect = type === "select";
         const isEmail = type === "email";
+        const isCheckbox = type === "checkbox";
         overlay.querySelector("[data-line-mode]").hidden = type !== "text";
+        overlay.querySelectorAll("[data-checkbox-only]").forEach((node) => { node.hidden = !isCheckbox; });
+        // A checkbox has nothing left to configure under "More options".
+        overlay.querySelector(".field-advanced").hidden = isCheckbox;
         overlay.querySelector(".custom-options").hidden = type !== "select";
         overlay.querySelectorAll("[data-number-only]").forEach((node) => { node.hidden = type !== "number"; });
         // Phone hides length / pattern (fixed 10 digits). Date hides length and help text.
         // Dropdown hides help text, length and pattern (length comes from its options).
-        overlay.querySelectorAll("[data-phone-hidden], [data-date-hidden], [data-select-hidden], [data-email-hidden]").forEach((node) => {
-            node.hidden = (isPhone && node.hasAttribute("data-phone-hidden")) || (isDate && node.hasAttribute("data-date-hidden")) || (isSelect && node.hasAttribute("data-select-hidden")) || (isEmail && node.hasAttribute("data-email-hidden"));
+        overlay.querySelectorAll("[data-phone-hidden], [data-date-hidden], [data-select-hidden], [data-email-hidden], [data-checkbox-hidden]").forEach((node) => {
+            node.hidden = (isPhone && node.hasAttribute("data-phone-hidden")) || (isDate && node.hasAttribute("data-date-hidden")) || (isSelect && node.hasAttribute("data-select-hidden")) || (isEmail && node.hasAttribute("data-email-hidden")) || (isCheckbox && node.hasAttribute("data-checkbox-hidden"));
         });
         // The pattern box is a date-format picker for Date fields.
         overlay.querySelector("[data-pattern-label]").textContent = isDate ? "Date format" : "Custom validation pattern";
@@ -1073,10 +1108,16 @@ function openCustomFieldModal(existingKey, onSaved) {
             if (!DATE_FORMAT_VALUES.includes($("pattern").value)) $("pattern").value = DATE_DEFAULT_FORMAT;
             if (!wasDate && !$("placeholder").value.trim()) $("placeholder").value = DATE_DEFAULT_PLACEHOLDER;
             syncDateLengths();
+        } else if (isCheckbox) {
+            // Checkbox: no placeholder, help text or pattern; lengths come from the two texts.
+            $("pattern").value = "";
+            $("placeholder").value = "";
+            $("help_text").value = "";
+            syncCheckboxLengths();
         } else if (isSelect || isEmail) {
             // Email always uses the built-in email check.
             $("pattern").value = "";
-        } else if (wasPhone || wasDate || wasSelect) {
+        } else if (wasPhone || wasDate || wasSelect || wasCheckbox) {
             // Leaving Phone / Date / Dropdown: go back to the normal defaults.
             $("min_length").value = 0;
             $("max_length").value = 250;
@@ -1086,8 +1127,11 @@ function openCustomFieldModal(existingKey, onSaved) {
         wasPhone = isPhone;
         wasDate = isDate;
         wasSelect = isSelect;
+        wasCheckbox = isCheckbox;
     };
-    $("type").addEventListener("change", () => { if ($("type").value === "select") $("placeholder").value = ""; syncType(); buildPresetButtons(); syncPresetState(); showError(""); });
+    $("type").addEventListener("change", () => { if ($("type").value === "select" || $("type").value === "checkbox") $("placeholder").value = ""; syncType(); buildPresetButtons(); syncPresetState(); showError(""); });
+    $("true_text").addEventListener("input", () => { if ($("type").value === "checkbox") syncCheckboxLengths(); });
+    $("false_text").addEventListener("input", () => { if ($("type").value === "checkbox") syncCheckboxLengths(); });
     $("search").addEventListener("change", () => { if ($("search").checked) $("unique").checked = true; });
     $("unique").addEventListener("change", () => { if (!$("unique").checked) $("search").checked = false; });
     overlay.addEventListener("input", () => showError(""));
@@ -1151,16 +1195,22 @@ function openCustomFieldModal(existingKey, onSaved) {
         const isPhone = type === "tel";
         const isDate = type === "date";
         const isSelect = type === "select";
+        const isCheckbox = type === "checkbox";
+        const trueText = $("true_text").value.trim();
+        const falseText = $("false_text").value.trim();
         const datePattern = $("pattern").value.trim();
         // Dropdown length limits are the shortest and longest option.
         const optionLengths = options.map((item) => [...item].length);
-        const minLength = isPhone ? PHONE_FIELD_RULES.min_length : (isDate ? dateFormatLength(datePattern) : (isSelect && options.length ? Math.min(...optionLengths) : Number($("min_length").value || 0)));
-        const maxLength = isPhone ? PHONE_FIELD_RULES.max_length : (isDate ? dateFormatLength(datePattern) : (isSelect && options.length ? Math.max(...optionLengths) : Number($("max_length").value || 250)));
+        const minLength = isCheckbox ? checkboxLengths().min : isPhone ? PHONE_FIELD_RULES.min_length : (isDate ? dateFormatLength(datePattern) : (isSelect && options.length ? Math.min(...optionLengths) : Number($("min_length").value || 0)));
+        const maxLength = isCheckbox ? checkboxLengths().max : isPhone ? PHONE_FIELD_RULES.max_length : (isDate ? dateFormatLength(datePattern) : (isSelect && options.length ? Math.max(...optionLengths) : Number($("max_length").value || 250)));
         const minValue = $("min").value.trim();
         const maxValue = $("max").value.trim();
-        const pattern = isPhone ? PHONE_FIELD_RULES.pattern : (isDate ? ($("pattern").value.trim() || DATE_DEFAULT_FORMAT) : (isSelect || type === "email" ? "" : $("pattern").value.trim()));
+        const pattern = isPhone ? PHONE_FIELD_RULES.pattern : (isDate ? ($("pattern").value.trim() || DATE_DEFAULT_FORMAT) : (isSelect || isCheckbox || type === "email" ? "" : $("pattern").value.trim()));
         if (!label) return { error: "Enter a field label." };
         if (isDuplicateCustomLabel(label, customFieldsState, existing ? existing.key : null)) return { error: "A registration field with this label already exists." };
+        if (isCheckbox && !trueText) return { error: "Enter the text to show when the value is true." };
+        if (isCheckbox && !falseText) return { error: "Enter the text to show when the value is false." };
+        if (isCheckbox && trueText.toLowerCase() === falseText.toLowerCase()) return { error: "The true and false texts must be different." };
         if (type === "select" && !options.length) return { error: "Add at least one dropdown option." };
         if (type === "select" && new Set(options.map((item) => item.toLowerCase())).size !== options.length) return { error: "Dropdown options must be different from each other." };
         if (!Number.isFinite(minLength) || !Number.isFinite(maxLength) || minLength < 0 || minLength > 500 || maxLength < 1 || maxLength > 5000) return { error: "Length limits must be between 0–500 (minimum) and 1–5000 (maximum)." };
@@ -1173,7 +1223,8 @@ function openCustomFieldModal(existingKey, onSaved) {
             label, key: existing ? existing.key : "", type,
             options: type === "select" ? options : [],
             required: $("required").checked, unique, search: $("search").checked,
-            placeholder: $("placeholder").value.trim() || (isDate ? DATE_DEFAULT_PLACEHOLDER : ""), help_text: isDate || isSelect ? "" : $("help_text").value.trim(),
+            placeholder: isCheckbox ? "" : ($("placeholder").value.trim() || (isDate ? DATE_DEFAULT_PLACEHOLDER : "")), help_text: isDate || isSelect || isCheckbox ? "" : $("help_text").value.trim(),
+            true_text: isCheckbox ? trueText : "", false_text: isCheckbox ? falseText : "",
             min_length: minLength, max_length: maxLength,
             min: type === "number" && minValue !== "" ? minValue : null,
             max: type === "number" && maxValue !== "" ? maxValue : null,
@@ -1621,7 +1672,7 @@ function showGuestPopup(guest) {
     fields.forEach((field) => {
         known.add(field.key);
         let value = extra[field.key];
-        if (field.type === "checkbox") value = value === true ? "Yes" : "No";
+        if (field.type === "checkbox") value = checkboxText(field, value === true);
         if (field.type === "date") value = formatDateValue(value, field.pattern);
         if (value === undefined || value === null || value === "") return;
         rows.push([field.label || field.key, value]);
@@ -1856,7 +1907,7 @@ function renderGuests(guests, activeFilter) {
     const extraColumns = importedKeys.filter(key => !nameAliases.has(String(key).trim().toLowerCase()) && String(key).trim().toLowerCase() !== "extra_data");
     const columns = [
         {key:"name", label:"Name"},
-        ...adminFields.map(field => ({key:field.key, label:field.label || field.key, type:field.type, pattern:field.pattern})),
+        ...adminFields.map(field => ({key:field.key, label:field.label || field.key, type:field.type, pattern:field.pattern, true_text:field.true_text, false_text:field.false_text})),
         ...extraColumns.filter(key => !configuredKeys.has(key)).map(key => ({key, label:key}))
     // A field with no entry in any record gets no column (the Edit form still shows it).
     // All records are checked, so columns do not change while searching or filtering.
@@ -1877,7 +1928,7 @@ function renderGuests(guests, activeFilter) {
     tableBody.innerHTML = filteredGuests.map(guest => {
         const qrUrl = buildGuestQrUrl(guest);
         const action = guest.is_used ? `<button type="button" class="btn btn--sm" data-reset-entry="${guest.id}">Undo</button>` : `<button type="button" class="btn btn--sm btn--tint" data-manual-entry="${guest.id}">Enter</button>`;
-        const dynamicCells = columns.map(col => `<td data-col="${col.key === "name" ? "name" : "field"}" data-label="${escapeHtml(col.label)}">${escapeHtml(col.type === "tel" ? formatPhoneWithCountryCode(guestFieldValue(guest, col.key)) : (col.type === "date" ? formatDateValue(guestFieldValue(guest, col.key), col.pattern) : (guestFieldValue(guest, col.key) ?? ""))) || "—"}</td>`).join("");
+        const dynamicCells = columns.map(col => `<td data-col="${col.key === "name" ? "name" : "field"}" data-label="${escapeHtml(col.label)}">${escapeHtml(col.type === "tel" ? formatPhoneWithCountryCode(guestFieldValue(guest, col.key)) : (col.type === "date" ? formatDateValue(guestFieldValue(guest, col.key), col.pattern) : (col.type === "checkbox" && typeof guestFieldValue(guest, col.key) === "boolean" ? checkboxText(col, guestFieldValue(guest, col.key)) : (guestFieldValue(guest, col.key) ?? "")))) || "—"}</td>`).join("");
         return `<tr>${dynamicCells}<td data-col="status"><span class="badge ${guest.is_used ? "used" : "not-used"}">${guest.is_used ? "Entered" : "Not entered"}</span></td><td data-col="qr"><a class="qr-thumb-link" href="${qrUrl}" target="_blank" rel="noopener"><img class="qr-thumb" src="${qrUrl}" alt="QR code for ${escapeHtml(guest.name)}"></a></td><td class="when" data-col="when" data-label="Registered">${escapeHtml(formatDate(guest.created_at))}</td><td class="when" data-col="when" data-label="Entered">${escapeHtml(formatDate(guest.entry_at))}</td><td data-col="actions"><div class="row-actions">${action}<button type="button" class="btn btn--sm" data-edit-guest="${guest.id}" title="Edit entry">Edit</button><button type="button" class="btn btn--sm btn--icon" title="Send pass on WhatsApp" aria-label="Send pass to ${escapeHtml(guest.name)} on WhatsApp" data-share-guest="${escapeHtml(JSON.stringify(guest))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4 10 14M21 4l-6.5 17-3.5-7-7-3.5z"/></svg></button><button type="button" class="btn btn--sm btn--icon btn--danger" title="Delete guest" aria-label="Delete ${escapeHtml(guest.name)}" data-delete-guest="${guest.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg></button></div></td></tr>`;
     }).join("");
 }
@@ -1945,7 +1996,7 @@ function initAdminPage() {
             const value = extra[key] ?? "";
             const type = field.type || "text";
             const id = `editField_${key.replace(/[^A-Za-z0-9_-]/g, "_")}`;
-            if (type === "checkbox") return `<label class="field" for="${escapeHtml(id)}"><span>${escapeHtml(field.label || key)}</span><input id="${escapeHtml(id)}" type="checkbox" data-edit-key="${escapeHtml(key)}" ${value === true || String(value).toLowerCase() === "true" ? "checked" : ""} ${field.required ? "required" : ""}></label>`;
+            if (type === "checkbox") { const isOn = value === true || String(value).toLowerCase() === "true"; return `<label class="field" for="${escapeHtml(id)}"><span>${escapeHtml(field.label || key)}</span><input id="${escapeHtml(id)}" type="checkbox" data-edit-key="${escapeHtml(key)}" data-true-text="${escapeHtml(checkboxText(field, true))}" data-false-text="${escapeHtml(checkboxText(field, false))}" ${isOn ? "checked" : ""} ${field.required ? "required" : ""}><span class="checkbox-state" data-checkbox-state>${escapeHtml(checkboxText(field, isOn))}</span></label>`; }
             if (type === "select") {
                 const options = (field.options || []).map(option => `<option value="${escapeHtml(option)}" ${String(value) === String(option) ? "selected" : ""}>${escapeHtml(option)}</option>`).join("");
                 return `<label class="field">${escapeHtml(field.label || key)}${field.required ? " *" : ""}<select id="${escapeHtml(id)}" data-edit-key="${escapeHtml(key)}" ${field.required ? "required" : ""}><option value="">Select…</option>${options}</select></label>`;
@@ -1956,6 +2007,10 @@ function initAdminPage() {
             return `<label class="field">${escapeHtml(field.label || key)}${field.required ? " *" : ""}<input id="${escapeHtml(id)}" type="${supported}" data-edit-key="${escapeHtml(key)}" value="${escapeHtml(value)}" maxlength="${supported === "number" ? "" : Number(field.max_length || 5000)}" ${field.required ? "required" : ""} ${field.min !== undefined && field.min !== null ? `min="${escapeHtml(field.min)}"` : ""} ${field.max !== undefined && field.max !== null ? `max="${escapeHtml(field.max)}"` : ""}></label>`;
         };
         editFieldsContainer.innerHTML = `<label class="field">Name *<input id="editEntryName" name="name" required maxlength="120" value="${escapeHtml(guest.name || "")}"></label>` + definitions.map(makeControl).join("");
+        editFieldsContainer.querySelectorAll('input[type="checkbox"][data-edit-key]').forEach((box) => box.addEventListener("change", () => {
+            const state = box.parentElement.querySelector("[data-checkbox-state]");
+            if (state) state.textContent = box.checked ? box.dataset.trueText : box.dataset.falseText;
+        }));
         editFieldsContainer.querySelectorAll("input[data-phone-digits]").forEach((input) => input.addEventListener("input", (event) => limitToPhoneDigits(input, event)));
         definitions.forEach((field) => {
             if (field.type !== "date") return;
