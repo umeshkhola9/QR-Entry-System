@@ -667,7 +667,7 @@ function renderCustomRegistrationFields(fields) {
         input.name = `custom_${key}`;
         input.dataset.customKey = key;
         input.required = Boolean(field.required && type !== "checkbox");
-        input.placeholder = field.placeholder || "";
+        input.placeholder = field.placeholder || (type === "date" ? DATE_DEFAULT_PLACEHOLDER : "");
         if (type === "checkbox") { input.value = "true"; input.required = Boolean(field.required); }
         if (type !== "date" && field.min_length) input.minLength = Number(field.min_length);
         if (type !== "date" && field.max_length) input.maxLength = Number(field.max_length);
@@ -682,7 +682,7 @@ function renderCustomRegistrationFields(fields) {
             input.addEventListener("input", (event) => limitToPhoneDigits(input, event));
         }
         wrapper.append(input);
-        if (field.help_text) { const small = document.createElement("small"); small.textContent = field.help_text; wrapper.append(small); }
+        if (field.help_text && type !== "date") { const small = document.createElement("small"); small.textContent = field.help_text; wrapper.append(small); }
         form.insertBefore(wrapper, submit);
     };
     fields.forEach((field) => { if (field && field.key && field.label) makeInput(field, field.key); });
@@ -714,25 +714,30 @@ const PATTERN_PRESETS = [
 // Values are always stored as ISO (YYYY-MM-DD) so the native date picker keeps working;
 // the chosen format is applied when the date is shown. Blank = ISO (YYYY-MM-DD).
 const DATE_FORMAT_PRESETS = [
-    { id: "iso", label: "YYYY-MM-DD", hint: "Year first (ISO)", pattern: "YYYY-MM-DD" },
-    { id: "dmy-dash", label: "DD-MM-YYYY", hint: "Day first, hyphens", pattern: "DD-MM-YYYY" },
-    { id: "dmy-slash", label: "DD/MM/YYYY", hint: "Day first, slashes", pattern: "DD/MM/YYYY" },
-    { id: "mdy-slash", label: "MM/DD/YYYY", hint: "Month first, slashes", pattern: "MM/DD/YYYY" },
-    { id: "mdy-dash", label: "MM-DD-YYYY", hint: "Month first, hyphens", pattern: "MM-DD-YYYY" },
-    { id: "dmy-dot", label: "DD.MM.YYYY", hint: "Day first, dots", pattern: "DD.MM.YYYY" },
-    { id: "ymd-slash", label: "YYYY/MM/DD", hint: "Year first, slashes", pattern: "YYYY/MM/DD" },
-    { id: "d-mon-y", label: "DD MMM YYYY", hint: "e.g. 05 Mar 2026", pattern: "DD MMM YYYY" },
-    { id: "d-month-y", label: "DD MMMM YYYY", hint: "e.g. 05 March 2026", pattern: "DD MMMM YYYY" }
+    { id: "ymd-dash", label: "YYYY-MM-DD", hint: "e.g. 2026-12-31", pattern: "YYYY-MM-DD" },
+    { id: "dmy-dash", label: "DD-MM-YYYY", hint: "e.g. 31-12-2026", pattern: "DD-MM-YYYY" },
+    { id: "dmy-slash", label: "DD/MM/YYYY", hint: "e.g. 31/12/2026", pattern: "DD/MM/YYYY" },
+    { id: "ymd-slash", label: "YYYY/MM/DD", hint: "e.g. 2026/12/31", pattern: "YYYY/MM/DD" },
+    { id: "dmy-dot", label: "DD.MM.YYYY", hint: "e.g. 31.12.2026", pattern: "DD.MM.YYYY" },
+    { id: "ymd-dot", label: "YYYY.MM.DD", hint: "e.g. 2026.12.31", pattern: "YYYY.MM.DD" },
+    { id: "d-month-y", label: "DD-Month Name-YYYY", hint: "e.g. 31-Dec-2026", pattern: "DD-Month Name-YYYY" },
+    { id: "y-month-d", label: "YYYY-Month Name-DD", hint: "e.g. 2026-Dec-31", pattern: "YYYY-Month Name-DD" }
 ];
 const DATE_FORMAT_VALUES = DATE_FORMAT_PRESETS.map((preset) => preset.pattern);
-const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DATE_DEFAULT_PLACEHOLDER = "Enter Date";
+const MONTH_ABBREVIATIONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 function formatDateValue(value, format) {
     const text = String(value ?? "").trim();
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
     if (!match || !DATE_FORMAT_VALUES.includes(format)) return text;
     const [, year, month, day] = match;
-    const monthName = MONTH_NAMES[Number(month) - 1] || month;
-    return format.replace("YYYY", year).replace("MMMM", monthName).replace("MMM", monthName.slice(0, 3)).replace("MM", month).replace("DD", day);
+    const monthName = MONTH_ABBREVIATIONS[Number(month) - 1] || month;
+    return format.replace("YYYY", year).replace("Month Name", monthName).replace("MM", month).replace("DD", day);
+}
+// Length of the longest text a date format can produce (month names are 3 letters, so every
+// date in one format has the same length). A blank format means ISO YYYY-MM-DD (10).
+function dateFormatLength(format) {
+    return DATE_FORMAT_VALUES.includes(format) ? formatDateValue("2026-12-31", format).length : 10;
 }
 // Phone ("tel") fields are fixed: exactly 10 digits. The editor hides the length and pattern
 // controls for them and the dashboard displays the stored 10 digits with a +91 prefix.
@@ -907,7 +912,7 @@ function openCustomFieldModal(existingKey, onSaved) {
             </div>
             <details class="field-advanced"><summary>More options</summary><div class="form-grid field-editor-grid">
                 <label class="field">Placeholder<input data-prop="placeholder" maxlength="160" placeholder="e.g. Enter company name"></label>
-                <label class="field">Help text<input data-prop="help_text" maxlength="250" placeholder="Shown below the field"></label>
+                <label class="field" data-date-hidden>Help text<input data-prop="help_text" maxlength="250" placeholder="Shown below the field"></label>
                 <label class="field" data-phone-hidden data-date-hidden>Minimum length<input data-prop="min_length" type="number" min="0" max="500"></label>
                 <label class="field" data-phone-hidden data-date-hidden>Maximum length<input data-prop="max_length" type="number" min="1" max="5000"></label>
                 <label class="field" data-number-only>Minimum value<input data-prop="min" type="number" step="any" placeholder="No minimum"></label>
@@ -952,37 +957,46 @@ function openCustomFieldModal(existingKey, onSaved) {
     const showError = (text) => { errorNode.textContent = text || ""; errorNode.className = `inline-message cf-error${text ? " error" : ""}`; };
     let wasPhone = false;
     let wasDate = false;
+    // Date fields store min/max length equal to the chosen format's length (hidden inputs).
+    const syncDateLengths = () => {
+        const length = dateFormatLength($("pattern").value.trim());
+        $("min_length").value = length;
+        $("max_length").value = length;
+    };
     const syncType = () => {
-        const isPhone = $("type").value === "tel";
-        const isDate = $("type").value === "date";
-        // Date: length limits are not used, and the pattern box becomes a date-format picker.
-        overlay.querySelectorAll("[data-date-hidden]").forEach((node) => { node.hidden = isDate || isPhone; });
+        const type = $("type").value;
+        const isPhone = type === "tel";
+        const isDate = type === "date";
+        overlay.querySelector(".custom-options").hidden = type !== "select";
+        overlay.querySelectorAll("[data-number-only]").forEach((node) => { node.hidden = type !== "number"; });
+        // Phone hides length / pattern (fixed 10 digits). Date hides length and help text.
+        overlay.querySelectorAll("[data-phone-hidden], [data-date-hidden]").forEach((node) => {
+            node.hidden = (isPhone && node.hasAttribute("data-phone-hidden")) || (isDate && node.hasAttribute("data-date-hidden"));
+        });
+        // The pattern box is a date-format picker for Date fields.
         overlay.querySelector("[data-pattern-label]").textContent = isDate ? "Date format" : "Custom validation pattern";
         overlay.querySelector("[data-pattern-hint]").textContent = isDate ? "Pick a format below; leave blank for YYYY-MM-DD." : "Regular expression; leave blank for no custom pattern.";
         overlay.querySelector("[data-preset-title]").textContent = isDate ? "Quick Select Date Formats" : "Quick Select Patterns";
         $("pattern").readOnly = isDate;
         $("pattern").placeholder = isDate ? "e.g. DD/MM/YYYY" : "e.g. [A-Z0-9]+";
-        if (isDate !== wasDate) {
-            // Switching to/from Date: a regex and a date format are not interchangeable.
-            if (!(isDate && DATE_FORMAT_VALUES.includes($("pattern").value))) $("pattern").value = "";
-            if (isDate) { $("min_length").value = 0; $("max_length").value = 250; }
-            wasDate = isDate;
-        }
-        overlay.querySelector(".custom-options").hidden = $("type").value !== "select";
-        overlay.querySelectorAll("[data-number-only]").forEach((node) => { node.hidden = $("type").value !== "number"; });
-        // Phone: fixed 10-digit rule, so the length / pattern controls are hidden and preset.
-        overlay.querySelectorAll("[data-phone-hidden]").forEach((node) => { node.hidden = isPhone; });
         if (isPhone) {
             $("min_length").value = PHONE_FIELD_RULES.min_length;
             $("max_length").value = PHONE_FIELD_RULES.max_length;
             $("pattern").value = PHONE_FIELD_RULES.pattern;
-        } else if (wasPhone) {
-            // Leaving Phone: go back to the normal defaults instead of keeping the phone rule.
+        } else if (isDate) {
+            // A regex is not a date format: keep the pattern only if it is a listed format.
+            if (!DATE_FORMAT_VALUES.includes($("pattern").value)) $("pattern").value = "";
+            if (!wasDate && !$("placeholder").value.trim()) $("placeholder").value = DATE_DEFAULT_PLACEHOLDER;
+            syncDateLengths();
+        } else if (wasPhone || wasDate) {
+            // Leaving Phone / Date: go back to the normal defaults.
             $("min_length").value = 0;
             $("max_length").value = 250;
             $("pattern").value = "";
+            if (wasDate && $("placeholder").value.trim() === DATE_DEFAULT_PLACEHOLDER) $("placeholder").value = "";
         }
         wasPhone = isPhone;
+        wasDate = isDate;
     };
     $("type").addEventListener("change", () => { syncType(); buildPresetButtons(); syncPresetState(); showError(""); });
     $("search").addEventListener("change", () => { if ($("search").checked) $("unique").checked = true; });
@@ -1008,6 +1022,7 @@ function openCustomFieldModal(existingKey, onSaved) {
             button.setAttribute("aria-pressed", "false");
             button.addEventListener("click", () => {
                 patternInput.value = preset.pattern;
+                if ($("type").value === "date") syncDateLengths();
                 syncPresetState();
                 showError("");
             });
@@ -1023,6 +1038,7 @@ function openCustomFieldModal(existingKey, onSaved) {
     patternInput.addEventListener("input", syncPresetState);
     overlay.querySelector("[data-pattern-clear]").addEventListener("click", () => {
         patternInput.value = "";
+        if ($("type").value === "date") syncDateLengths();
         syncPresetState();
         showError("");
         if (!patternInput.readOnly) patternInput.focus();
@@ -1044,8 +1060,9 @@ function openCustomFieldModal(existingKey, onSaved) {
         const options = $("options").value.split(",").map((item) => item.trim()).filter(Boolean);
         const isPhone = type === "tel";
         const isDate = type === "date";
-        const minLength = isPhone ? PHONE_FIELD_RULES.min_length : (isDate ? 0 : Number($("min_length").value || 0));
-        const maxLength = isPhone ? PHONE_FIELD_RULES.max_length : (isDate ? 250 : Number($("max_length").value || 250));
+        const datePattern = $("pattern").value.trim();
+        const minLength = isPhone ? PHONE_FIELD_RULES.min_length : (isDate ? dateFormatLength(datePattern) : Number($("min_length").value || 0));
+        const maxLength = isPhone ? PHONE_FIELD_RULES.max_length : (isDate ? dateFormatLength(datePattern) : Number($("max_length").value || 250));
         const minValue = $("min").value.trim();
         const maxValue = $("max").value.trim();
         const pattern = isPhone ? PHONE_FIELD_RULES.pattern : $("pattern").value.trim();
@@ -1063,7 +1080,7 @@ function openCustomFieldModal(existingKey, onSaved) {
             label, key: existing ? existing.key : "", type,
             options: type === "select" ? options : [],
             required: $("required").checked, unique, search: $("search").checked,
-            placeholder: $("placeholder").value.trim(), help_text: $("help_text").value.trim(),
+            placeholder: $("placeholder").value.trim() || (isDate ? DATE_DEFAULT_PLACEHOLDER : ""), help_text: isDate ? "" : $("help_text").value.trim(),
             min_length: minLength, max_length: maxLength,
             min: type === "number" && minValue !== "" ? minValue : null,
             max: type === "number" && maxValue !== "" ? maxValue : null,
