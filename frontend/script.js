@@ -982,7 +982,11 @@ function openCustomFieldModal(existingKey, onSaved) {
                     <label><input type="radio" name="cfLines" value="text" checked>Single line</label>
                     <label><input type="radio" name="cfLines" value="textarea">Multiple lines</label>
                 </div></fieldset>
-                <label class="field">Layout width<select data-prop="width"><option value="full">Full width</option><option value="half">Half width</option><option value="third">One-third width</option></select></label>
+                <fieldset class="field line-mode"><legend>Layout width</legend><div class="line-mode__options">
+                    <label><input type="radio" name="cfWidth" value="full" checked>Full</label>
+                    <label><input type="radio" name="cfWidth" value="half">Half</label>
+                    <label><input type="radio" name="cfWidth" value="third">One-third</label>
+                </div></fieldset>
                 <label class="field custom-options">Dropdown options<input data-prop="options" placeholder="Speaker, Sponsor, Visitor"><small>Separate options with commas.</small></label>
             </div>
             <details class="field-advanced"><summary>More options</summary><div class="form-grid field-editor-grid">
@@ -1015,7 +1019,8 @@ function openCustomFieldModal(existingKey, onSaved) {
     // "textarea" is stored as its own type; the popup shows it as Text + Multiple lines.
     $("type").value = field.type === "textarea" ? "text" : field.type || "text";
     overlay.querySelector(`[name="cfLines"][value="${field.type === "textarea" ? "textarea" : "text"}"]`).checked = true;
-    $("width").value = field.width || "full";
+    const width = ["half", "third"].includes(field.width) ? field.width : "full";
+    overlay.querySelector(`[name="cfWidth"][value="${width}"]`).checked = true;
     $("options").value = (field.options || []).join(", ");
     $("placeholder").value = field.placeholder || "";
     $("help_text").value = field.help_text || "";
@@ -1173,7 +1178,7 @@ function openCustomFieldModal(existingKey, onSaved) {
             min_length: minLength, max_length: maxLength,
             min: type === "number" && minValue !== "" ? minValue : null,
             max: type === "number" && maxValue !== "" ? maxValue : null,
-            pattern, width: $("width").value
+            pattern, width: overlay.querySelector('[name="cfWidth"]:checked').value
         };
         return { value };
     };
