@@ -9,7 +9,7 @@ A **FastAPI + PostgreSQL/SQLite** web application for managing guest registratio
 - **Live Gate Scanner** — Camera-based QR scanner (`html5-qrcode`) with camera switching, sound, and vibration feedback for VALID / USED / INVALID scans, plus an optional guest details popup for valid scans.
 - **One-Time Entry Verification** — Each QR code can only be used once; duplicate scans are automatically rejected.
 - **Gap Between Scans** — The server refuses another scan from the same login for 3 seconds (configurable with `SCAN_COOLDOWN_SECONDS`) and the scanner shows a countdown.
-- **Admin Dashboard** — View live stats (total, used, remaining), search by your chosen unique field, filter by status, manually mark/reset entries, and delete records.
+- **Admin Dashboard** — View live stats (total, used, remaining), search by your chosen unique field (or Name if no field is unique), filter by status, manually mark/reset entries, and delete records.
 - **Gap-free Guest IDs** — IDs are always 1, 2, 3 … N and are renumbered automatically after a delete or import. The QR token never changes, so issued passes keep working.
 - **JSON Backup & Restore** — Export all guest records and app settings to a JSON backup, then import it in ADD or REPLACE mode.
 - **Password-Protected Access** — Registration, Scanner, Admin, and Settings pages are locked behind a shared admin password (session-based).
@@ -227,7 +227,7 @@ After replacing the project files, restart the FastAPI app and hard-refresh the 
 
 The Settings page now supports editing the built-in fields other than **Name** and configuring custom fields. Field options include input type, label, placeholder, help text, layout width, required status, uniqueness, minimum/maximum length, numeric minimum/maximum, and a custom regular-expression pattern. For **Date** fields the length options and help text are hidden (length is set automatically from the date format), the placeholder defaults to "Enter Date", and the pattern box is replaced by a choice of date formats (YYYY-MM-DD, DD-MM-YYYY, DD/MM/YYYY, YYYY/MM/DD, DD.MM.YYYY, YYYY.MM.DD, DD-Month Name-YYYY such as 31-Dec-2026, and YYYY-Month Name-DD such as 2026-Dec-31). Dates are always stored as YYYY-MM-DD. Every date input (registration form, entry editing, Settings event date) is picked from the calendar and then shows the date in the chosen format (DD-MM-YYYY by default); the dashboard shows it in the same format. For **Dropdown** fields the help text, length and pattern options are hidden; minimum and maximum length are set automatically from the shortest and longest option.
 
-Mark a field **Unique / no duplicates** to reject values already used by another registration. Choose **Use for guest search** on one unique field to make it the dashboard's automatic search key. If no search field is explicitly chosen, the first unique field is used. The Name field is intentionally fixed.
+Mark a field **Unique / no duplicates** to reject values already used by another registration. Choose **Use for guest search** on one unique field to make it the dashboard's automatic search key. If no search field is explicitly chosen, the first unique field is used. If no field is unique, the dashboard searches by Name. Removing the only unique field asks you to confirm with **OK Delete**, or choose **Make Other Field Unique** to close the popup and set another field first. The Name field is intentionally fixed.
 
 The backend validates field values during registration as well as the browser, so bypassing the form does not bypass the configured validation rules. Back up your database before updating the project, then test registration, duplicate handling, and dashboard search with sample records before using it at a live event.
 
@@ -237,7 +237,7 @@ The backend validates field values during registration as well as the browser, s
 - **Layout width** is picked with **Full**, **Half** or **One-third** radio buttons. It applies on wider screens; phones show every field full width.
 - The **Text** input type has two choices: **Single line** for short answers and **Multiple lines** for longer ones such as an address.
 - Each configured field can define its label/key, input type, options, required status, unique-value rule, search-field role, placeholder/help text, length/value limits, pattern, and layout width.
-- Mark one field as unique and searchable. The dashboard uses that field for search and creates table columns from the configured fields automatically.
+- Optionally mark one field as unique and searchable. The dashboard uses that field (otherwise Name) for search and creates table columns from the configured fields automatically.
 - Registration values for user-defined fields are stored in `guests.extra_data`.
 - Back up the database before updating. Test the new field configuration and duplicate rules against a copy of existing registration data before using it at a live event.
 - The Settings categories use a single-open accordion: opening one category closes the others. All categories are closed by default when the page loads.
