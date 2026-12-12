@@ -50,6 +50,16 @@ _guest_lock = threading.Lock()
 # "Month Name" is shown as a 3-letter month (e.g. Dec).
 DATE_FORMATS = ("YYYY-MM-DD", "DD-MM-YYYY", "DD/MM/YYYY", "YYYY/MM/DD", "DD.MM.YYYY", "YYYY.MM.DD", "DD-Month Name-YYYY", "YYYY-Month Name-DD")
 DATE_DEFAULT_PLACEHOLDER = "Enter Date"
+# Default placeholder per input type (dropdown and checkbox have none). Used when a field has no placeholder.
+DEFAULT_PLACEHOLDERS = {
+    "text": "Enter Your Text",
+    "textarea": "Enter Your Text",
+    "number": "Enter Your Number",
+    "tel": "Enter Your Phone No",
+    "date": DATE_DEFAULT_PLACEHOLDER,
+    "email": "Enter Your Email",
+    "url": "Enter URL",
+}
 CHECKBOX_DEFAULT_TRUE_TEXT = "Yes"
 CHECKBOX_DEFAULT_FALSE_TEXT = "No"
 DATE_DEFAULT_FORMAT = "DD-MM-YYYY"
@@ -337,7 +347,7 @@ def clean_settings(payload: dict) -> dict:
                 re.compile(pattern)
             except Exception:
                 raise HTTPException(status_code=400, detail=f"Invalid validation pattern for '{label}'.")
-        safe_fields.append({"key":key,"label":label,"type":field_type,"required":bool(item.get("required",False)),"unique":bool(item.get("unique",False)),"search":bool(item.get("search",False)),"placeholder":"" if field_type == "checkbox" else ((str(item.get("placeholder", ""))[:160].strip() or DATE_DEFAULT_PLACEHOLDER) if field_type == "date" else str(item.get("placeholder", ""))[:160]),"help_text":"" if field_type in ("date", "select", "checkbox") else str(item.get("help_text", ""))[:250],"true_text":true_text,"false_text":false_text,"options":options,"min_length":min_length,"max_length":max_length,"min":minimum,"max":maximum,"pattern":pattern,"width":item.get("width") if item.get("width") in ("full","half","third") else "full"})
+        safe_fields.append({"key":key,"label":label,"type":field_type,"required":bool(item.get("required",False)),"unique":bool(item.get("unique",False)),"search":bool(item.get("search",False)),"placeholder":"" if field_type == "checkbox" else (str(item.get("placeholder", ""))[:160].strip() or DEFAULT_PLACEHOLDERS.get(field_type, "")),"help_text":"" if field_type in ("date", "select", "checkbox") else str(item.get("help_text", ""))[:250],"true_text":true_text,"false_text":false_text,"options":options,"min_length":min_length,"max_length":max_length,"min":minimum,"max":maximum,"pattern":pattern,"width":item.get("width") if item.get("width") in ("full","half","third") else "full"})
     result["custom_fields"] = safe_fields
     # Name is the only built-in registration field. All other fields are user-defined.
     unique_fields = [f for f in safe_fields if f.get("unique")]
