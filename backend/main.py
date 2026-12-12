@@ -213,6 +213,30 @@ def get_settings(db: Session) -> dict:
     result.update({key: value for key, value in (row.config or {}).items() if key in DEFAULT_SETTINGS})
     return result
 
+def email_error(value: str) -> str:
+    """Simple message for a wrong email, or "" if fine. Keep in step with emailError() in script.js."""
+    example = "Example: abc@gmail.com"
+    if re.search(r"\s", value):
+        return f"Remove the spaces from your email. {example}"
+    parts = value.split("@")
+    if len(parts) == 1:
+        return f"Your email needs an “@” sign. {example}"
+    if len(parts) > 2:
+        return f"Use only one “@” sign. {example}"
+    name, domain = parts
+    if not name:
+        return f"Type your email name before “@”. {example}"
+    if not domain:
+        return "Type the part after “@”, like gmail.com."
+    if "." not in domain:
+        return "Add a dot after “@”, like gmail.com."
+    if ".." in value or name.startswith(".") or name.endswith(".") or domain.startswith(".") or domain.endswith("."):
+        return f"Check the dots in your email. {example}"
+    if not re.fullmatch(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+", name) or not re.fullmatch(r"([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}", domain):
+        return f"This email doesn't look right. {example}"
+    return ""
+
+
 def clean_settings(payload: dict) -> dict:
     result = DEFAULT_SETTINGS.copy()
     # Only accept known settings keys; ignore anything else in the request body.
@@ -286,6 +310,8 @@ def clean_settings(payload: dict) -> dict:
             pattern = "[0-9]+"
         elif field_type == "select":
             pattern = ""  # the option list is the only rule
+        elif field_type == "email":
+            pattern = ""  # the built-in email check is the only rule
         if field_type == "date":
             # For dates the "pattern" holds a display format, not a regular expression, and the
             # length limits always equal that format's length. No help text; default placeholder.
@@ -494,10 +520,10 @@ def _register_guest(payload: RegisterGuestRequest, db: Session) -> RegisterGuest
         elif field.get("type") != "select":  # dropdowns are checked against their options
             if len(text_value) < int(field.get("min_length", 0) or 0) or len(text_value) > int(field.get("max_length", 5000) or 5000):
                 raise HTTPException(status_code=400, detail=f'{label} must be between {field.get("min_length",0)} and {field.get("max_length",5000)} characters.')
-            if field.get("pattern") and not re.fullmatch(field["pattern"], text_value):
+            if field.get("type") != "email" and field.get("pattern") and not re.fullmatch(field["pattern"], text_value):
                 raise HTTPException(status_code=400, detail=f'{label} has an invalid format.')
-        if field.get("type") == "email" and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", text_value):
-            raise HTTPException(status_code=400, detail=f'Enter a valid {label.lower()}.')
+        if field.get("type") == "email" and email_error(text_value):
+            raise HTTPException(status_code=400, detail=email_error(text_value))
         if field.get("type") == "select" and text_value not in field.get("options", []):
             raise HTTPException(status_code=400, detail=f'Invalid value for {label}.')
         if field.get("type") == "number":
@@ -948,10 +974,10 @@ def edit_guest(
             elif field.get("type") != "select":  # dropdowns are checked against their options
                 if len(text_value) < int(field.get("min_length", 0) or 0) or len(text_value) > int(field.get("max_length", 5000) or 5000):
                     raise HTTPException(status_code=400, detail=f"{label} must be between {field.get('min_length', 0)} and {field.get('max_length', 5000)} characters.")
-                if field.get("pattern") and not re.fullmatch(field["pattern"], text_value):
+                if field.get("type") != "email" and field.get("pattern") and not re.fullmatch(field["pattern"], text_value):
                     raise HTTPException(status_code=400, detail=f"{label} has an invalid format.")
-            if field.get("type") == "email" and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", text_value):
-                raise HTTPException(status_code=400, detail=f"Enter a valid {label.lower()}.")
+            if field.get("type") == "email" and email_error(text_value):
+                raise HTTPException(status_code=400, detail=email_error(text_value))
             if field.get("type") == "select" and text_value not in field.get("options", []):
                 raise HTTPException(status_code=400, detail=f"Invalid value for {label}.")
             if field.get("type") == "number":
