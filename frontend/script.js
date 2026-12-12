@@ -642,6 +642,38 @@ function applyAppConfig() {
     document.title = `${page === "notfound" ? "Page not found" : page === "settings" ? "Settings" : page === "scanner" ? "Scanner" : page === "admin" ? "Dashboard" : "Register"} · ${cfg.event_name || "Entry Desk"}`;
 }
 
+// Simple, clear email messages in place of the browser's technical ones.
+// Returns "" when the address looks right. Keep in step with email_error() in main.py.
+function emailError(value) {
+    const email = String(value || "").trim();
+    const example = "Example: abc@gmail.com";
+    if (!email) return "Please enter your email address.";
+    if (/\s/.test(email)) return `Remove the spaces from your email. ${example}`;
+    const parts = email.split("@");
+    if (parts.length === 1) return `Your email needs an “@” sign. ${example}`;
+    if (parts.length > 2) return `Use only one “@” sign. ${example}`;
+    const [name, domain] = parts;
+    if (!name) return `Type your email name before “@”. ${example}`;
+    if (!domain) return `Type the part after “@”, like gmail.com.`;
+    if (!domain.includes(".")) return `Add a dot after “@”, like gmail.com.`;
+    if (email.includes("..") || name.startsWith(".") || name.endsWith(".") || domain.startsWith(".") || domain.endsWith(".")) return `Check the dots in your email. ${example}`;
+    if (!/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$/.test(name) || !/^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/.test(domain)) return `This email doesn't look right. ${example}`;
+    return "";
+}
+
+function setEmailMessage(input) {
+    if (!input || input.type !== "email") return;
+    input.setCustomValidity(input.value.trim() || input.required ? emailError(input.value) : "");
+}
+
+// Covers every email box (registration and dashboard edit). The click check runs
+// before the browser validates the form, including when Enter is pressed.
+document.addEventListener("input", (event) => setEmailMessage(event.target));
+document.addEventListener("click", (event) => {
+    const button = event.target.closest && event.target.closest("button, input[type=submit]");
+    if (button && button.type === "submit" && button.form) button.form.querySelectorAll("input[type=email]").forEach(setEmailMessage);
+}, true);
+
 function renderCustomRegistrationFields(fields) {
     const form = document.getElementById("registrationForm");
     if (!form) return;
@@ -673,7 +705,7 @@ function renderCustomRegistrationFields(fields) {
         if (type !== "date" && type !== "select" && field.max_length) input.maxLength = Number(field.max_length);
         if (field.min !== null && field.min !== undefined && field.min !== "") input.min = field.min;
         if (field.max !== null && field.max !== undefined && field.max !== "") input.max = field.max;
-        if (field.pattern && type !== "date" && type !== "select") input.pattern = field.pattern;
+        if (field.pattern && !["date", "select", "email"].includes(type)) input.pattern = field.pattern;
         if (type === "tel") {
             // Phone: exactly 10 digits typed by the user; "+91" is only added when displayed.
             input.inputMode = "numeric"; input.autocomplete = "tel-national";
@@ -996,8 +1028,8 @@ function openCustomFieldModal(existingKey, onSaved) {
                 <label class="field" data-phone-hidden data-date-hidden data-select-hidden>Maximum length<input data-prop="max_length" type="number" min="1" max="5000"></label>
                 <label class="field" data-number-only>Minimum value<input data-prop="min" type="number" step="any" placeholder="No minimum"></label>
                 <label class="field" data-number-only>Maximum value<input data-prop="max" type="number" step="any" placeholder="No maximum"></label>
-                <label class="field pattern-field" data-phone-hidden data-select-hidden><span data-pattern-label>Custom validation pattern</span><input data-prop="pattern" maxlength="200" placeholder="e.g. [A-Z0-9]+"><small data-pattern-hint>Regular expression; leave blank for no custom pattern.</small></label>
-                <div class="pattern-presets" data-phone-hidden data-select-hidden role="group" aria-labelledby="cfPresetTitle">
+                <label class="field pattern-field" data-phone-hidden data-select-hidden data-email-hidden><span data-pattern-label>Custom validation pattern</span><input data-prop="pattern" maxlength="200" placeholder="e.g. [A-Z0-9]+"><small data-pattern-hint>Regular expression; leave blank for no custom pattern.</small></label>
+                <div class="pattern-presets" data-phone-hidden data-select-hidden data-email-hidden role="group" aria-labelledby="cfPresetTitle">
                     <div class="pattern-presets__head"><span class="pattern-presets__title" id="cfPresetTitle" data-preset-title>Quick Select Patterns</span><button type="button" class="btn btn--sm" data-pattern-clear aria-label="Clear the validation pattern">Clear</button></div>
                     <div class="pattern-presets__grid" data-pattern-presets></div>
                 </div>
@@ -1051,13 +1083,14 @@ function openCustomFieldModal(existingKey, onSaved) {
         const isPhone = type === "tel";
         const isDate = type === "date";
         const isSelect = type === "select";
+        const isEmail = type === "email";
         overlay.querySelector("[data-line-mode]").hidden = type !== "text";
         overlay.querySelector(".custom-options").hidden = type !== "select";
         overlay.querySelectorAll("[data-number-only]").forEach((node) => { node.hidden = type !== "number"; });
         // Phone hides length / pattern (fixed 10 digits). Date hides length and help text.
         // Dropdown hides help text, length and pattern (length comes from its options).
-        overlay.querySelectorAll("[data-phone-hidden], [data-date-hidden], [data-select-hidden]").forEach((node) => {
-            node.hidden = (isPhone && node.hasAttribute("data-phone-hidden")) || (isDate && node.hasAttribute("data-date-hidden")) || (isSelect && node.hasAttribute("data-select-hidden"));
+        overlay.querySelectorAll("[data-phone-hidden], [data-date-hidden], [data-select-hidden], [data-email-hidden]").forEach((node) => {
+            node.hidden = (isPhone && node.hasAttribute("data-phone-hidden")) || (isDate && node.hasAttribute("data-date-hidden")) || (isSelect && node.hasAttribute("data-select-hidden")) || (isEmail && node.hasAttribute("data-email-hidden"));
         });
         // The pattern box is a date-format picker for Date fields.
         overlay.querySelector("[data-pattern-label]").textContent = isDate ? "Date format" : "Custom validation pattern";
@@ -1075,7 +1108,8 @@ function openCustomFieldModal(existingKey, onSaved) {
             if (!DATE_FORMAT_VALUES.includes($("pattern").value)) $("pattern").value = DATE_DEFAULT_FORMAT;
             if (!wasDate && !$("placeholder").value.trim()) $("placeholder").value = DATE_DEFAULT_PLACEHOLDER;
             syncDateLengths();
-        } else if (isSelect) {
+        } else if (isSelect || isEmail) {
+            // Email always uses the built-in email check.
             $("pattern").value = "";
         } else if (wasPhone || wasDate || wasSelect) {
             // Leaving Phone / Date / Dropdown: go back to the normal defaults.
@@ -1159,7 +1193,7 @@ function openCustomFieldModal(existingKey, onSaved) {
         const maxLength = isPhone ? PHONE_FIELD_RULES.max_length : (isDate ? dateFormatLength(datePattern) : (isSelect && options.length ? Math.max(...optionLengths) : Number($("max_length").value || 250)));
         const minValue = $("min").value.trim();
         const maxValue = $("max").value.trim();
-        const pattern = isPhone ? PHONE_FIELD_RULES.pattern : (isDate ? ($("pattern").value.trim() || DATE_DEFAULT_FORMAT) : (isSelect ? "" : $("pattern").value.trim()));
+        const pattern = isPhone ? PHONE_FIELD_RULES.pattern : (isDate ? ($("pattern").value.trim() || DATE_DEFAULT_FORMAT) : (isSelect || type === "email" ? "" : $("pattern").value.trim()));
         if (!label) return { error: "Enter a field label." };
         if (isDuplicateCustomLabel(label, customFieldsState, existing ? existing.key : null)) return { error: "A registration field with this label already exists." };
         if (type === "select" && !options.length) return { error: "Add at least one dropdown option." };
