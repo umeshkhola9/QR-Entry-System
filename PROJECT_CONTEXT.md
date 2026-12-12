@@ -192,9 +192,9 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 **Date values in backups:** on export every `date` custom field value in `extra_data` that is stored as ISO `YYYY-MM-DD` is written as `format_date_text(value, field format)`; `app_settings` is exported unchanged. On import (ADD and REPLACE) each non-empty value of a `date` field (fields taken from the imported `app_settings.custom_fields` in REPLACE mode when present, otherwise from the current settings) goes through `parse_date_text`: the field's own format is tried first, then `DD-MM-YYYY`, then the other offered formats and ISO, and the result is stored as ISO. A value that is not a valid date is rejected with 400 (`Guest record N: '<key>' must be a date in <format> format.`). Other fields are imported untouched.
 
-**Backup format** (`/export-json`): `{"format":"qr-entry-system-backup","version":1,"exported_at":ISO,"data":{"guests":[{id,name,token,is_used,created_at,entry_at,extra_data}],"app_settings":{…}}}`.
+**Backup format** (`/export-json`): `{"format":"Entry_Desk_Backup","version":1,"exported_at":ISO,"data":{"guests":[{id,name,token,is_used,created_at,entry_at,extra_data}],"app_settings":{…}}}`.
 
-**Import accepts** that format (version must be 1), or `{"guests":[…]}` / `{"data":[…]}` (+ optional `app_settings`), or a bare array. Per record: `name` required (≤120); extra top-level keys are folded into `extra_data`; missing `token` → generated; invalid or duplicate token → 400; `is_used` strings `true/1/yes/used`; used without `entry_at` → `entry_at=created_at`; unused → `entry_at=None`.
+**Import accepts** that format, also with `"format":"qr-entry-system-backup"` (version must be 1 for either), or `{"guests":[…]}` / `{"data":[…]}` (+ optional `app_settings`), or a bare array. Per record: `name` required (≤120); extra top-level keys are folded into `extra_data`; missing `token` → generated; invalid or duplicate token → 400; `is_used` strings `true/1/yes/used`; used without `entry_at` → `entry_at=created_at`; unused → `entry_at=None`.
 - **ADD:** skips tokens already in the DB, drops `id`, keeps current settings.
 - **REPLACE:** deletes all guests, inserts file records (with their `id`s), overwrites settings if present.
 

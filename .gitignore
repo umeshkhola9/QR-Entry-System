@@ -17,6 +17,9 @@ venv/
 *.db
 *.sqlite3
 
+# Exported backups (contain attendee data)
+Entry_Desk_Backup*.json
+
 # OS
 .DS_Store
 Thumbs.db
