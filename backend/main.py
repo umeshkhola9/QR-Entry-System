@@ -229,6 +229,9 @@ def clean_settings(payload: dict) -> dict:
         if field_type == "tel":
             # Phone fields are always exactly 10 digits (the dashboard shows them with +91).
             min_length, max_length = 10, 10
+        elif field_type == "select":
+            # Dropdown length limits are the shortest and longest option.
+            min_length, max_length = min(map(len, options)), max(map(len, options))
         if min_length > max_length: raise HTTPException(status_code=400, detail=f"Minimum length cannot exceed maximum length for '{label}'.")
         minimum = item.get("min")
         maximum = item.get("max")
@@ -242,6 +245,8 @@ def clean_settings(payload: dict) -> dict:
         pattern = str(item.get("pattern", ""))[:200]
         if field_type == "tel":
             pattern = "[0-9]+"
+        elif field_type == "select":
+            pattern = ""  # the option list is the only rule
         if field_type == "date":
             # For dates the "pattern" holds a display format, not a regular expression, and the
             # length limits always equal that format's length. No help text; default placeholder.
@@ -253,7 +258,7 @@ def clean_settings(payload: dict) -> dict:
                 re.compile(pattern)
             except Exception:
                 raise HTTPException(status_code=400, detail=f"Invalid validation pattern for '{label}'.")
-        safe_fields.append({"key":key,"label":label,"type":field_type,"required":bool(item.get("required",False)),"unique":bool(item.get("unique",False)),"search":bool(item.get("search",False)),"placeholder":(str(item.get("placeholder", ""))[:160].strip() or DATE_DEFAULT_PLACEHOLDER) if field_type == "date" else str(item.get("placeholder", ""))[:160],"help_text":"" if field_type == "date" else str(item.get("help_text", ""))[:250],"options":options,"min_length":min_length,"max_length":max_length,"min":minimum,"max":maximum,"pattern":pattern,"width":item.get("width") if item.get("width") in ("full","half","third") else "full"})
+        safe_fields.append({"key":key,"label":label,"type":field_type,"required":bool(item.get("required",False)),"unique":bool(item.get("unique",False)),"search":bool(item.get("search",False)),"placeholder":(str(item.get("placeholder", ""))[:160].strip() or DATE_DEFAULT_PLACEHOLDER) if field_type == "date" else str(item.get("placeholder", ""))[:160],"help_text":"" if field_type in ("date", "select") else str(item.get("help_text", ""))[:250],"options":options,"min_length":min_length,"max_length":max_length,"min":minimum,"max":maximum,"pattern":pattern,"width":item.get("width") if item.get("width") in ("full","half","third") else "full"})
     result["custom_fields"] = safe_fields
     # Name is the only built-in registration field. All other fields are user-defined.
     unique_fields = [f for f in safe_fields if f.get("unique")]
@@ -447,7 +452,7 @@ def _register_guest(payload: RegisterGuestRequest, db: Session) -> RegisterGuest
         if field.get("type") == "date":
             try: datetime.strptime(text_value, "%Y-%m-%d")
             except ValueError: raise HTTPException(status_code=400, detail=f'Enter a valid date for {label}.')
-        else:
+        elif field.get("type") != "select":  # dropdowns are checked against their options
             if len(text_value) < int(field.get("min_length", 0) or 0) or len(text_value) > int(field.get("max_length", 5000) or 5000):
                 raise HTTPException(status_code=400, detail=f'{label} must be between {field.get("min_length",0)} and {field.get("max_length",5000)} characters.')
             if field.get("pattern") and not re.fullmatch(field["pattern"], text_value):
@@ -893,7 +898,7 @@ def edit_guest(
         if field.get("type") == "date":
             try: datetime.strptime(text_value, "%Y-%m-%d")
             except ValueError: raise HTTPException(status_code=400, detail=f"Enter a valid date for {label}.")
-        else:
+        elif field.get("type") != "select":  # dropdowns are checked against their options
             if len(text_value) < int(field.get("min_length", 0) or 0) or len(text_value) > int(field.get("max_length", 5000) or 5000):
                 raise HTTPException(status_code=400, detail=f"{label} must be between {field.get('min_length', 0)} and {field.get('max_length', 5000)} characters.")
             if field.get("pattern") and not re.fullmatch(field["pattern"], text_value):
