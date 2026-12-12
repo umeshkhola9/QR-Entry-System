@@ -49,13 +49,88 @@ _register_lock = threading.Lock()
 # "Month Name" is shown as a 3-letter month (e.g. Dec).
 DATE_FORMATS = ("YYYY-MM-DD", "DD-MM-YYYY", "DD/MM/YYYY", "YYYY/MM/DD", "DD.MM.YYYY", "YYYY.MM.DD", "DD-Month Name-YYYY", "YYYY-Month Name-DD")
 DATE_DEFAULT_PLACEHOLDER = "Enter Date"
+DATE_DEFAULT_FORMAT = "DD-MM-YYYY"
+MONTH_ABBREVIATIONS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
 def date_format_length(date_format: str) -> int:
-    """Length of a date written in the given format (ISO length 10 when the format is blank)."""
+    """Length of a date written in the given format (an unknown format means DD-MM-YYYY, length 10)."""
     if date_format not in DATE_FORMATS:
-        return 10
+        date_format = DATE_DEFAULT_FORMAT
     return len(date_format.replace("YYYY", "2026").replace("Month Name", "Dec").replace("MM", "12").replace("DD", "31"))
+
+
+def date_field_format(field: dict) -> str:
+    """The display format of a Date custom field (DD-MM-YYYY when none is stored)."""
+    value = field.get("pattern") if isinstance(field, dict) else None
+    return value if value in DATE_FORMATS else DATE_DEFAULT_FORMAT
+
+
+def date_fields_by_key(config: Any) -> dict:
+    """Map each Date custom field key in a settings config to its display format."""
+    fields = config.get("custom_fields") if isinstance(config, dict) else None
+    result = {}
+    if isinstance(fields, list):
+        for field in fields:
+            if isinstance(field, dict) and field.get("type") == "date" and isinstance(field.get("key"), str):
+                result[field["key"]] = date_field_format(field)
+    return result
+
+
+def format_date_text(value: Any, date_format: str) -> Any:
+    """Convert a stored ISO date (YYYY-MM-DD) to the display format; other values are returned unchanged."""
+    text = str(value).strip() if value is not None else ""
+    match = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", text)
+    if not match:
+        return value
+    year, month, day = match.groups()
+    try:
+        datetime(int(year), int(month), int(day))
+    except ValueError:
+        return value
+    if date_format not in DATE_FORMATS:
+        date_format = DATE_DEFAULT_FORMAT
+    return date_format.replace("YYYY", year).replace("Month Name", MONTH_ABBREVIATIONS[int(month) - 1]).replace("MM", month).replace("DD", day)
+
+
+def _parse_date_with_format(text: str, date_format: str):
+    pattern = ""
+    for part in re.split(r"(YYYY|Month Name|MM|DD)", date_format):
+        if part == "YYYY": pattern += r"(?P<y>\d{4})"
+        elif part == "MM": pattern += r"(?P<m>\d{2})"
+        elif part == "DD": pattern += r"(?P<d>\d{2})"
+        elif part == "Month Name": pattern += r"(?P<mon>[A-Za-z]{3,9})"
+        else: pattern += re.escape(part)
+    match = re.fullmatch(pattern, text)
+    if not match:
+        return None
+    groups = match.groupdict()
+    try:
+        if "mon" in groups:
+            names = [name.lower() for name in MONTH_ABBREVIATIONS]
+            if groups["mon"][:3].lower() not in names:
+                return None
+            month = names.index(groups["mon"][:3].lower()) + 1
+        else:
+            month = int(groups["m"])
+        return datetime(int(groups["y"]), month, int(groups["d"])).strftime("%Y-%m-%d")
+    except ValueError:
+        return None
+
+
+def parse_date_text(value: Any, preferred_format: str):
+    """Convert imported date text to ISO (YYYY-MM-DD). Accepts the field's own format first, then
+    DD-MM-YYYY, then every other offered format and plain ISO. Returns None when it is not a date."""
+    text = str(value).strip() if value is not None else ""
+    if not text:
+        return ""
+    candidates = [preferred_format, DATE_DEFAULT_FORMAT, *DATE_FORMATS]
+    for date_format in dict.fromkeys(candidates):
+        if date_format in DATE_FORMATS:
+            iso = _parse_date_with_format(text, date_format)
+            if iso:
+                return iso
+    return None
 
 
 def sanitize_input(value: str, field_name: str) -> str:
@@ -171,7 +246,7 @@ def clean_settings(payload: dict) -> dict:
             # For dates the "pattern" holds a display format, not a regular expression, and the
             # length limits always equal that format's length. No help text; default placeholder.
             if pattern not in DATE_FORMATS:
-                pattern = ""
+                pattern = DATE_DEFAULT_FORMAT
             min_length = max_length = date_format_length(pattern)
         elif pattern:
             try:
@@ -560,6 +635,17 @@ def export_json_backup(
     """Export all application data in a versioned JSON backup."""
     guests = db.execute(select(Guest).order_by(Guest.id.asc())).scalars().all()
     settings_row = db.get(AppSettings, 1)
+    app_settings = settings_row.config if settings_row else get_settings(db)
+    # Date custom fields are written in their display format (DD-MM-YYYY by default), not ISO.
+    date_formats = date_fields_by_key(app_settings)
+
+    def export_extra(extra: Any) -> dict:
+        data = dict(extra or {})
+        for key, date_format in date_formats.items():
+            if key in data:
+                data[key] = format_date_text(data[key], date_format)
+        return data
+
     backup = {
         "format": "qr-entry-system-backup",
         "version": 1,
@@ -573,11 +659,11 @@ def export_json_backup(
                     "is_used": guest.is_used,
                     "created_at": guest.created_at.isoformat() if guest.created_at else None,
                     "entry_at": guest.entry_at.isoformat() if guest.entry_at else None,
-                    "extra_data": guest.extra_data or {},
+                    "extra_data": export_extra(guest.extra_data),
                 }
                 for guest in guests
             ],
-            "app_settings": settings_row.config if settings_row else get_settings(db),
+            "app_settings": app_settings,
         },
     }
     content = json.dumps(backup, ensure_ascii=False, indent=2, default=str)
@@ -639,6 +725,11 @@ async def import_json_backup(
     parsed = []
     seen_tokens = set()
     reserved = {"id", "name", "token", "is_used", "created_at", "entry_at", "extra_data"}
+    # Date fields come from the imported settings in REPLACE mode, otherwise from the current ones.
+    if mode == "replace" and isinstance(settings_config, dict) and isinstance(settings_config.get("custom_fields"), list):
+        date_formats = date_fields_by_key(settings_config)
+    else:
+        date_formats = date_fields_by_key(get_settings(db))
 
     def as_text(value: Any, default: str = "") -> str:
         if value is None:
@@ -684,6 +775,14 @@ async def import_json_backup(
         for key, value in item.items():
             if key not in reserved and isinstance(key, str):
                 extra.setdefault(key, value)
+
+        # Date fields are imported in DD-MM-YYYY (or the field's own format) and stored as ISO.
+        for key, date_format in date_formats.items():
+            if key in extra and extra[key] not in (None, ""):
+                iso = parse_date_text(extra[key], date_format)
+                if iso is None:
+                    raise HTTPException(status_code=400, detail=f"Guest record {index}: '{key}' must be a date in {date_format} format.")
+                extra[key] = iso
 
         try:
             created_at = datetime.fromisoformat(as_text(item.get("created_at"))) if item.get("created_at") else datetime.now()
