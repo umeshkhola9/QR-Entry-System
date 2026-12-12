@@ -475,6 +475,7 @@ tbody tr:hover:has(.empty-state){background:transparent}
 .cf-actions{justify-content:flex-end;margin-top:4px}
 .cf-card--confirm .cf-actions{margin-top:20px}
 .cf-error{min-height:0}
+.cf-card--confirm .cf-actions.cf-actions--stack{display:grid;grid-template-columns:1fr;gap:10px;width:100%}
 @media (max-width:720px){
   .cf-overlay{padding:10px;align-items:end}
   .cf-card{padding:22px 18px 18px}

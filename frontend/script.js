@@ -838,6 +838,38 @@ function showConfirmDialog({ title, message, confirmLabel = "Confirm", cancelLab
     });
 }
 
+// Import choice dialog. Buttons only (no text input), so the mobile keyboard
+// never opens. Resolves "add", "replace" or "" (Cancel or Escape).
+function showImportChoiceDialog(fileName) {
+    return new Promise((resolve) => {
+        document.activeElement?.blur();
+        const overlay = document.createElement("div");
+        overlay.className = "auth-overlay cf-overlay cf-overlay--confirm";
+        overlay.innerHTML = `<section class="auth-card cf-card cf-card--confirm" role="dialog" aria-modal="true" aria-labelledby="cfImportTitle" tabindex="-1">
+            <h2 id="cfImportTitle">Import JSON backup</h2><p data-file-name></p>
+            <p><strong>Add</strong> keeps existing data. <strong>Replace</strong> overwrites all entry records and restores app settings.</p>
+            <div class="page-actions cf-actions cf-actions--stack">
+                <button type="button" class="btn btn--primary" data-choice="add">A – Add</button>
+                <button type="button" class="btn btn--danger" data-choice="replace">R – Replace</button>
+                <button type="button" class="btn" data-choice="">C – Cancel</button>
+            </div>
+        </section>`;
+        overlay.querySelector("[data-file-name]").textContent = fileName;
+        const finish = (result) => {
+            overlay.remove();
+            resolve(result);
+        };
+        overlay.querySelectorAll("[data-choice]").forEach((button) => {
+            button.addEventListener("click", () => finish(button.dataset.choice));
+        });
+        overlay.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") { event.preventDefault(); finish(""); }
+        });
+        document.body.appendChild(overlay);
+        overlay.querySelector("section").focus();
+    });
+}
+
 // Builds a field key (the id used in stored registrations) from a label.
 function buildCustomFieldKey(label, existingKeys) {
     const taken = new Set(existingKeys.map((key) => String(key).toLowerCase()));
@@ -2058,18 +2090,10 @@ function initAdminPage() {
             return;
         }
 
-        const choice = window.prompt(
-            `Import JSON backup: ${file.name}\n\n⚪ Type A to Add records while keeping existing data.\n⚪ Type R to Replace all entry records and restore app settings.\n⚪ Type C to cancel.`
-        );
-        const selectedAction = String(choice || "").trim().toLowerCase();
-        if (selectedAction === "c" || !selectedAction) {
+        const mode = await showImportChoiceDialog(file.name);
+        if (!mode) {
             setMessage(message, "JSON import cancelled. No data was changed.");
             showToast("info", "JSON import cancelled. No data was changed.");
-            return;
-        }
-        const mode = selectedAction === "a" ? "add" : selectedAction === "r" ? "replace" : "";
-        if (!mode) {
-            notify(message, "Invalid choice. Type A to Add, R to Replace, or C to cancel. No data was changed.", "warning");
             return;
         }
         if (mode === "replace" && !(await showConfirmDialog({
@@ -2101,7 +2125,7 @@ function initAdminPage() {
             notify(message, error.message || "JSON import failed. No data was changed.", "error");
         } finally {
             importJsonButton.disabled = false;
-            importJsonButton.textContent = "Import JSON";
+            importJsonButton.textContent = "Import";
         }
     });
 
