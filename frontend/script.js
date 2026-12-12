@@ -669,11 +669,11 @@ function renderCustomRegistrationFields(fields) {
         input.required = Boolean(field.required && type !== "checkbox");
         input.placeholder = field.placeholder || (type === "date" ? DATE_DEFAULT_PLACEHOLDER : "");
         if (type === "checkbox") { input.value = "true"; input.required = Boolean(field.required); }
-        if (type !== "date" && field.min_length) input.minLength = Number(field.min_length);
-        if (type !== "date" && field.max_length) input.maxLength = Number(field.max_length);
+        if (type !== "date" && type !== "select" && field.min_length) input.minLength = Number(field.min_length);
+        if (type !== "date" && type !== "select" && field.max_length) input.maxLength = Number(field.max_length);
         if (field.min !== null && field.min !== undefined && field.min !== "") input.min = field.min;
         if (field.max !== null && field.max !== undefined && field.max !== "") input.max = field.max;
-        if (field.pattern && type !== "date") input.pattern = field.pattern;
+        if (field.pattern && type !== "date" && type !== "select") input.pattern = field.pattern;
         if (type === "tel") {
             // Phone: exactly 10 digits typed by the user; "+91" is only added when displayed.
             input.inputMode = "numeric"; input.autocomplete = "tel-national";
@@ -682,7 +682,7 @@ function renderCustomRegistrationFields(fields) {
             input.addEventListener("input", (event) => limitToPhoneDigits(input, event));
         }
         wrapper.append(input);
-        if (field.help_text && type !== "date") { const small = document.createElement("small"); small.textContent = field.help_text; wrapper.append(small); }
+        if (field.help_text && type !== "date" && type !== "select") { const small = document.createElement("small"); small.textContent = field.help_text; wrapper.append(small); }
         form.insertBefore(wrapper, submit);
         if (type === "date") enhanceDateInput(input, field.pattern);
     };
@@ -951,13 +951,13 @@ function openCustomFieldModal(existingKey, onSaved) {
             </div>
             <details class="field-advanced"><summary>More options</summary><div class="form-grid field-editor-grid">
                 <label class="field">Placeholder<input data-prop="placeholder" maxlength="160" placeholder="e.g. Enter company name"></label>
-                <label class="field" data-date-hidden>Help text<input data-prop="help_text" maxlength="250" placeholder="Shown below the field"></label>
-                <label class="field" data-phone-hidden data-date-hidden>Minimum length<input data-prop="min_length" type="number" min="0" max="500"></label>
-                <label class="field" data-phone-hidden data-date-hidden>Maximum length<input data-prop="max_length" type="number" min="1" max="5000"></label>
+                <label class="field" data-date-hidden data-select-hidden>Help text<input data-prop="help_text" maxlength="250" placeholder="Shown below the field"></label>
+                <label class="field" data-phone-hidden data-date-hidden data-select-hidden>Minimum length<input data-prop="min_length" type="number" min="0" max="500"></label>
+                <label class="field" data-phone-hidden data-date-hidden data-select-hidden>Maximum length<input data-prop="max_length" type="number" min="1" max="5000"></label>
                 <label class="field" data-number-only>Minimum value<input data-prop="min" type="number" step="any" placeholder="No minimum"></label>
                 <label class="field" data-number-only>Maximum value<input data-prop="max" type="number" step="any" placeholder="No maximum"></label>
-                <label class="field pattern-field" data-phone-hidden><span data-pattern-label>Custom validation pattern</span><input data-prop="pattern" maxlength="200" placeholder="e.g. [A-Z0-9]+"><small data-pattern-hint>Regular expression; leave blank for no custom pattern.</small></label>
-                <div class="pattern-presets" data-phone-hidden role="group" aria-labelledby="cfPresetTitle">
+                <label class="field pattern-field" data-phone-hidden data-select-hidden><span data-pattern-label>Custom validation pattern</span><input data-prop="pattern" maxlength="200" placeholder="e.g. [A-Z0-9]+"><small data-pattern-hint>Regular expression; leave blank for no custom pattern.</small></label>
+                <div class="pattern-presets" data-phone-hidden data-select-hidden role="group" aria-labelledby="cfPresetTitle">
                     <div class="pattern-presets__head"><span class="pattern-presets__title" id="cfPresetTitle" data-preset-title>Quick Select Patterns</span><button type="button" class="btn btn--sm" data-pattern-clear aria-label="Clear the validation pattern">Clear</button></div>
                     <div class="pattern-presets__grid" data-pattern-presets></div>
                 </div>
@@ -996,6 +996,7 @@ function openCustomFieldModal(existingKey, onSaved) {
     const showError = (text) => { errorNode.textContent = text || ""; errorNode.className = `inline-message cf-error${text ? " error" : ""}`; };
     let wasPhone = false;
     let wasDate = false;
+    let wasSelect = false;
     // Date fields store min/max length equal to the chosen format's length (hidden inputs).
     const syncDateLengths = () => {
         const length = dateFormatLength($("pattern").value.trim());
@@ -1006,11 +1007,13 @@ function openCustomFieldModal(existingKey, onSaved) {
         const type = $("type").value;
         const isPhone = type === "tel";
         const isDate = type === "date";
+        const isSelect = type === "select";
         overlay.querySelector(".custom-options").hidden = type !== "select";
         overlay.querySelectorAll("[data-number-only]").forEach((node) => { node.hidden = type !== "number"; });
         // Phone hides length / pattern (fixed 10 digits). Date hides length and help text.
-        overlay.querySelectorAll("[data-phone-hidden], [data-date-hidden]").forEach((node) => {
-            node.hidden = (isPhone && node.hasAttribute("data-phone-hidden")) || (isDate && node.hasAttribute("data-date-hidden"));
+        // Dropdown hides help text, length and pattern (length comes from its options).
+        overlay.querySelectorAll("[data-phone-hidden], [data-date-hidden], [data-select-hidden]").forEach((node) => {
+            node.hidden = (isPhone && node.hasAttribute("data-phone-hidden")) || (isDate && node.hasAttribute("data-date-hidden")) || (isSelect && node.hasAttribute("data-select-hidden"));
         });
         // The pattern box is a date-format picker for Date fields.
         overlay.querySelector("[data-pattern-label]").textContent = isDate ? "Date format" : "Custom validation pattern";
@@ -1027,8 +1030,10 @@ function openCustomFieldModal(existingKey, onSaved) {
             if (!DATE_FORMAT_VALUES.includes($("pattern").value)) $("pattern").value = DATE_DEFAULT_FORMAT;
             if (!wasDate && !$("placeholder").value.trim()) $("placeholder").value = DATE_DEFAULT_PLACEHOLDER;
             syncDateLengths();
-        } else if (wasPhone || wasDate) {
-            // Leaving Phone / Date: go back to the normal defaults.
+        } else if (isSelect) {
+            $("pattern").value = "";
+        } else if (wasPhone || wasDate || wasSelect) {
+            // Leaving Phone / Date / Dropdown: go back to the normal defaults.
             $("min_length").value = 0;
             $("max_length").value = 250;
             $("pattern").value = "";
@@ -1036,6 +1041,7 @@ function openCustomFieldModal(existingKey, onSaved) {
         }
         wasPhone = isPhone;
         wasDate = isDate;
+        wasSelect = isSelect;
     };
     $("type").addEventListener("change", () => { syncType(); buildPresetButtons(); syncPresetState(); showError(""); });
     $("search").addEventListener("change", () => { if ($("search").checked) $("unique").checked = true; });
@@ -1099,12 +1105,15 @@ function openCustomFieldModal(existingKey, onSaved) {
         const options = $("options").value.split(",").map((item) => item.trim()).filter(Boolean);
         const isPhone = type === "tel";
         const isDate = type === "date";
+        const isSelect = type === "select";
         const datePattern = $("pattern").value.trim();
-        const minLength = isPhone ? PHONE_FIELD_RULES.min_length : (isDate ? dateFormatLength(datePattern) : Number($("min_length").value || 0));
-        const maxLength = isPhone ? PHONE_FIELD_RULES.max_length : (isDate ? dateFormatLength(datePattern) : Number($("max_length").value || 250));
+        // Dropdown length limits are the shortest and longest option.
+        const optionLengths = options.map((item) => [...item].length);
+        const minLength = isPhone ? PHONE_FIELD_RULES.min_length : (isDate ? dateFormatLength(datePattern) : (isSelect && options.length ? Math.min(...optionLengths) : Number($("min_length").value || 0)));
+        const maxLength = isPhone ? PHONE_FIELD_RULES.max_length : (isDate ? dateFormatLength(datePattern) : (isSelect && options.length ? Math.max(...optionLengths) : Number($("max_length").value || 250)));
         const minValue = $("min").value.trim();
         const maxValue = $("max").value.trim();
-        const pattern = isPhone ? PHONE_FIELD_RULES.pattern : (isDate ? ($("pattern").value.trim() || DATE_DEFAULT_FORMAT) : $("pattern").value.trim());
+        const pattern = isPhone ? PHONE_FIELD_RULES.pattern : (isDate ? ($("pattern").value.trim() || DATE_DEFAULT_FORMAT) : (isSelect ? "" : $("pattern").value.trim()));
         if (!label) return { error: "Enter a field label." };
         if (isDuplicateCustomLabel(label, customFieldsState, existing ? existing.key : null)) return { error: "A registration field with this label already exists." };
         if (type === "select" && !options.length) return { error: "Add at least one dropdown option." };
@@ -1119,7 +1128,7 @@ function openCustomFieldModal(existingKey, onSaved) {
             label, key: existing ? existing.key : "", type,
             options: type === "select" ? options : [],
             required: $("required").checked, unique, search: $("search").checked,
-            placeholder: $("placeholder").value.trim() || (isDate ? DATE_DEFAULT_PLACEHOLDER : ""), help_text: isDate ? "" : $("help_text").value.trim(),
+            placeholder: $("placeholder").value.trim() || (isDate ? DATE_DEFAULT_PLACEHOLDER : ""), help_text: isDate || isSelect ? "" : $("help_text").value.trim(),
             min_length: minLength, max_length: maxLength,
             min: type === "number" && minValue !== "" ? minValue : null,
             max: type === "number" && maxValue !== "" ? maxValue : null,
