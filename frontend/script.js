@@ -669,11 +669,11 @@ function renderCustomRegistrationFields(fields) {
         input.required = Boolean(field.required && type !== "checkbox");
         input.placeholder = field.placeholder || "";
         if (type === "checkbox") { input.value = "true"; input.required = Boolean(field.required); }
-        if (field.min_length) input.minLength = Number(field.min_length);
-        if (field.max_length) input.maxLength = Number(field.max_length);
+        if (type !== "date" && field.min_length) input.minLength = Number(field.min_length);
+        if (type !== "date" && field.max_length) input.maxLength = Number(field.max_length);
         if (field.min !== null && field.min !== undefined && field.min !== "") input.min = field.min;
         if (field.max !== null && field.max !== undefined && field.max !== "") input.max = field.max;
-        if (field.pattern) input.pattern = field.pattern;
+        if (field.pattern && type !== "date") input.pattern = field.pattern;
         if (type === "tel") {
             // Phone: exactly 10 digits typed by the user; "+91" is only added when displayed.
             input.inputMode = "numeric"; input.autocomplete = "tel-national";
@@ -710,6 +710,30 @@ const PATTERN_PRESETS = [
     { id: "alnum-underscore-hyphen", label: "Numbers + Letters + _ -", hint: "Letters, numbers, underscore and hyphen", pattern: "[A-Za-z0-9_\\-]+" },
     { id: "email-chars", label: "Email Characters", hint: "Common email-compatible characters", pattern: "[A-Za-z0-9._%+\\-@]+" }
 ];
+// Date fields: the "pattern" property holds a display format token instead of a regex.
+// Values are always stored as ISO (YYYY-MM-DD) so the native date picker keeps working;
+// the chosen format is applied when the date is shown. Blank = ISO (YYYY-MM-DD).
+const DATE_FORMAT_PRESETS = [
+    { id: "iso", label: "YYYY-MM-DD", hint: "Year first (ISO)", pattern: "YYYY-MM-DD" },
+    { id: "dmy-dash", label: "DD-MM-YYYY", hint: "Day first, hyphens", pattern: "DD-MM-YYYY" },
+    { id: "dmy-slash", label: "DD/MM/YYYY", hint: "Day first, slashes", pattern: "DD/MM/YYYY" },
+    { id: "mdy-slash", label: "MM/DD/YYYY", hint: "Month first, slashes", pattern: "MM/DD/YYYY" },
+    { id: "mdy-dash", label: "MM-DD-YYYY", hint: "Month first, hyphens", pattern: "MM-DD-YYYY" },
+    { id: "dmy-dot", label: "DD.MM.YYYY", hint: "Day first, dots", pattern: "DD.MM.YYYY" },
+    { id: "ymd-slash", label: "YYYY/MM/DD", hint: "Year first, slashes", pattern: "YYYY/MM/DD" },
+    { id: "d-mon-y", label: "DD MMM YYYY", hint: "e.g. 05 Mar 2026", pattern: "DD MMM YYYY" },
+    { id: "d-month-y", label: "DD MMMM YYYY", hint: "e.g. 05 March 2026", pattern: "DD MMMM YYYY" }
+];
+const DATE_FORMAT_VALUES = DATE_FORMAT_PRESETS.map((preset) => preset.pattern);
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+function formatDateValue(value, format) {
+    const text = String(value ?? "").trim();
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    if (!match || !DATE_FORMAT_VALUES.includes(format)) return text;
+    const [, year, month, day] = match;
+    const monthName = MONTH_NAMES[Number(month) - 1] || month;
+    return format.replace("YYYY", year).replace("MMMM", monthName).replace("MMM", monthName.slice(0, 3)).replace("MM", month).replace("DD", day);
+}
 // Phone ("tel") fields are fixed: exactly 10 digits. The editor hides the length and pattern
 // controls for them and the dashboard displays the stored 10 digits with a +91 prefix.
 const PHONE_FIELD_RULES = { min_length: 10, max_length: 10, pattern: "[0-9]+" };
@@ -884,13 +908,13 @@ function openCustomFieldModal(existingKey, onSaved) {
             <details class="field-advanced"><summary>More options</summary><div class="form-grid field-editor-grid">
                 <label class="field">Placeholder<input data-prop="placeholder" maxlength="160" placeholder="e.g. Enter company name"></label>
                 <label class="field">Help text<input data-prop="help_text" maxlength="250" placeholder="Shown below the field"></label>
-                <label class="field" data-phone-hidden>Minimum length<input data-prop="min_length" type="number" min="0" max="500"></label>
-                <label class="field" data-phone-hidden>Maximum length<input data-prop="max_length" type="number" min="1" max="5000"></label>
+                <label class="field" data-phone-hidden data-date-hidden>Minimum length<input data-prop="min_length" type="number" min="0" max="500"></label>
+                <label class="field" data-phone-hidden data-date-hidden>Maximum length<input data-prop="max_length" type="number" min="1" max="5000"></label>
                 <label class="field" data-number-only>Minimum value<input data-prop="min" type="number" step="any" placeholder="No minimum"></label>
                 <label class="field" data-number-only>Maximum value<input data-prop="max" type="number" step="any" placeholder="No maximum"></label>
-                <label class="field pattern-field" data-phone-hidden>Custom validation pattern<input data-prop="pattern" maxlength="200" placeholder="e.g. [A-Z0-9]+"><small>Regular expression; leave blank for no custom pattern.</small></label>
+                <label class="field pattern-field" data-phone-hidden><span data-pattern-label>Custom validation pattern</span><input data-prop="pattern" maxlength="200" placeholder="e.g. [A-Z0-9]+"><small data-pattern-hint>Regular expression; leave blank for no custom pattern.</small></label>
                 <div class="pattern-presets" data-phone-hidden role="group" aria-labelledby="cfPresetTitle">
-                    <div class="pattern-presets__head"><span class="pattern-presets__title" id="cfPresetTitle">Quick Select Patterns</span><button type="button" class="btn btn--sm" data-pattern-clear aria-label="Clear the validation pattern">Clear</button></div>
+                    <div class="pattern-presets__head"><span class="pattern-presets__title" id="cfPresetTitle" data-preset-title>Quick Select Patterns</span><button type="button" class="btn btn--sm" data-pattern-clear aria-label="Clear the validation pattern">Clear</button></div>
                     <div class="pattern-presets__grid" data-pattern-presets></div>
                 </div>
             </div></details>
@@ -927,8 +951,23 @@ function openCustomFieldModal(existingKey, onSaved) {
     const cancelButton = overlay.querySelector("[data-cf-cancel]");
     const showError = (text) => { errorNode.textContent = text || ""; errorNode.className = `inline-message cf-error${text ? " error" : ""}`; };
     let wasPhone = false;
+    let wasDate = false;
     const syncType = () => {
         const isPhone = $("type").value === "tel";
+        const isDate = $("type").value === "date";
+        // Date: length limits are not used, and the pattern box becomes a date-format picker.
+        overlay.querySelectorAll("[data-date-hidden]").forEach((node) => { node.hidden = isDate || isPhone; });
+        overlay.querySelector("[data-pattern-label]").textContent = isDate ? "Date format" : "Custom validation pattern";
+        overlay.querySelector("[data-pattern-hint]").textContent = isDate ? "Pick a format below; leave blank for YYYY-MM-DD." : "Regular expression; leave blank for no custom pattern.";
+        overlay.querySelector("[data-preset-title]").textContent = isDate ? "Quick Select Date Formats" : "Quick Select Patterns";
+        $("pattern").readOnly = isDate;
+        $("pattern").placeholder = isDate ? "e.g. DD/MM/YYYY" : "e.g. [A-Z0-9]+";
+        if (isDate !== wasDate) {
+            // Switching to/from Date: a regex and a date format are not interchangeable.
+            if (!(isDate && DATE_FORMAT_VALUES.includes($("pattern").value))) $("pattern").value = "";
+            if (isDate) { $("min_length").value = 0; $("max_length").value = 250; }
+            wasDate = isDate;
+        }
         overlay.querySelector(".custom-options").hidden = $("type").value !== "select";
         overlay.querySelectorAll("[data-number-only]").forEach((node) => { node.hidden = $("type").value !== "number"; });
         // Phone: fixed 10-digit rule, so the length / pattern controls are hidden and preset.
@@ -945,7 +984,7 @@ function openCustomFieldModal(existingKey, onSaved) {
         }
         wasPhone = isPhone;
     };
-    $("type").addEventListener("change", () => { syncType(); syncPresetState(); showError(""); });
+    $("type").addEventListener("change", () => { syncType(); buildPresetButtons(); syncPresetState(); showError(""); });
     $("search").addEventListener("change", () => { if ($("search").checked) $("unique").checked = true; });
     $("unique").addEventListener("change", () => { if (!$("unique").checked) $("search").checked = false; });
     overlay.addEventListener("input", () => showError(""));
@@ -954,22 +993,28 @@ function openCustomFieldModal(existingKey, onSaved) {
     // Quick Select Patterns: buttons only write to the normal pattern input (typing still works).
     const patternInput = $("pattern");
     const presetGrid = overlay.querySelector("[data-pattern-presets]");
-    const presetButtons = PATTERN_PRESETS.map((preset) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "pattern-chip";
-        button.textContent = preset.label;
-        button.title = `${preset.hint}: ${preset.pattern}`;
-        button.setAttribute("aria-label", `${preset.label} — ${preset.hint}`);
-        button.setAttribute("aria-pressed", "false");
-        button.addEventListener("click", () => {
-            patternInput.value = preset.pattern;
-            syncPresetState();
-            showError("");
+    let presetButtons = [];
+    function buildPresetButtons() {
+        const isDate = $("type").value === "date";
+        const list = isDate ? DATE_FORMAT_PRESETS : PATTERN_PRESETS;
+        presetGrid.replaceChildren();
+        presetButtons = list.map((preset) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "pattern-chip";
+            button.textContent = preset.label;
+            button.title = `${preset.hint}: ${preset.pattern}`;
+            button.setAttribute("aria-label", `${preset.label} — ${preset.hint}`);
+            button.setAttribute("aria-pressed", "false");
+            button.addEventListener("click", () => {
+                patternInput.value = preset.pattern;
+                syncPresetState();
+                showError("");
+            });
+            presetGrid.append(button);
+            return { preset, button };
         });
-        presetGrid.append(button);
-        return { preset, button };
-    });
+    }
     // Highlight a button only while the input equals its pattern exactly.
     function syncPresetState() {
         const current = patternInput.value.trim();
@@ -980,8 +1025,9 @@ function openCustomFieldModal(existingKey, onSaved) {
         patternInput.value = "";
         syncPresetState();
         showError("");
-        patternInput.focus();
+        if (!patternInput.readOnly) patternInput.focus();
     });
+    buildPresetButtons();
     syncPresetState();
 
     const close = () => {
@@ -997,8 +1043,9 @@ function openCustomFieldModal(existingKey, onSaved) {
         const type = $("type").value;
         const options = $("options").value.split(",").map((item) => item.trim()).filter(Boolean);
         const isPhone = type === "tel";
-        const minLength = isPhone ? PHONE_FIELD_RULES.min_length : Number($("min_length").value || 0);
-        const maxLength = isPhone ? PHONE_FIELD_RULES.max_length : Number($("max_length").value || 250);
+        const isDate = type === "date";
+        const minLength = isPhone ? PHONE_FIELD_RULES.min_length : (isDate ? 0 : Number($("min_length").value || 0));
+        const maxLength = isPhone ? PHONE_FIELD_RULES.max_length : (isDate ? 250 : Number($("max_length").value || 250));
         const minValue = $("min").value.trim();
         const maxValue = $("max").value.trim();
         const pattern = isPhone ? PHONE_FIELD_RULES.pattern : $("pattern").value.trim();
@@ -1009,7 +1056,8 @@ function openCustomFieldModal(existingKey, onSaved) {
         if (!Number.isFinite(minLength) || !Number.isFinite(maxLength) || minLength < 0 || minLength > 500 || maxLength < 1 || maxLength > 5000) return { error: "Length limits must be between 0–500 (minimum) and 1–5000 (maximum)." };
         if (minLength > maxLength) return { error: "Minimum length cannot be larger than maximum length." };
         if (type === "number" && minValue !== "" && maxValue !== "" && Number(minValue) > Number(maxValue)) return { error: "Minimum value cannot be larger than maximum value." };
-        if (pattern) { try { new RegExp(pattern); } catch (error) { return { error: "The custom validation pattern is not a valid regular expression." }; } }
+        if (isDate) { if (pattern && !DATE_FORMAT_VALUES.includes(pattern)) return { error: "Choose one of the listed date formats." }; }
+        else if (pattern) { try { new RegExp(pattern); } catch (error) { return { error: "The custom validation pattern is not a valid regular expression." }; } }
         const unique = $("unique").checked || $("search").checked;
         const value = {
             label, key: existing ? existing.key : "", type,
@@ -1391,6 +1439,7 @@ function showGuestPopup(guest) {
         known.add(field.key);
         let value = extra[field.key];
         if (field.type === "checkbox") value = value === true ? "Yes" : "No";
+        if (field.type === "date") value = formatDateValue(value, field.pattern);
         if (value === undefined || value === null || value === "") return;
         rows.push([field.label || field.key, value]);
     });
@@ -1619,7 +1668,7 @@ function renderGuests(guests, activeFilter) {
     const extraColumns = importedKeys.filter(key => !nameAliases.has(String(key).trim().toLowerCase()) && String(key).trim().toLowerCase() !== "extra_data");
     const columns = [
         {key:"name", label:"Name"},
-        ...adminFields.map(field => ({key:field.key, label:field.label || field.key, type:field.type})),
+        ...adminFields.map(field => ({key:field.key, label:field.label || field.key, type:field.type, pattern:field.pattern})),
         ...extraColumns.filter(key => !configuredKeys.has(key)).map(key => ({key, label:key}))
     ];
     if (tableHead) tableHead.innerHTML = [...columns.map(col => `<th>${escapeHtml(col.label)}</th>`), "<th>Status</th>", "<th>QR</th>", "<th>Registered</th>", "<th>Entered</th>", "<th>Actions</th>"].join("");
@@ -1638,7 +1687,7 @@ function renderGuests(guests, activeFilter) {
     tableBody.innerHTML = filteredGuests.map(guest => {
         const qrUrl = buildGuestQrUrl(guest);
         const action = guest.is_used ? `<button type="button" class="btn btn--sm" data-reset-entry="${guest.id}">Undo</button>` : `<button type="button" class="btn btn--sm btn--tint" data-manual-entry="${guest.id}">Enter</button>`;
-        const dynamicCells = columns.map(col => `<td data-col="${col.key === "name" ? "name" : "field"}" data-label="${escapeHtml(col.label)}">${escapeHtml(col.type === "tel" ? formatPhoneWithCountryCode(guestFieldValue(guest, col.key)) : (guestFieldValue(guest, col.key) ?? "")) || "—"}</td>`).join("");
+        const dynamicCells = columns.map(col => `<td data-col="${col.key === "name" ? "name" : "field"}" data-label="${escapeHtml(col.label)}">${escapeHtml(col.type === "tel" ? formatPhoneWithCountryCode(guestFieldValue(guest, col.key)) : (col.type === "date" ? formatDateValue(guestFieldValue(guest, col.key), col.pattern) : (guestFieldValue(guest, col.key) ?? ""))) || "—"}</td>`).join("");
         return `<tr>${dynamicCells}<td data-col="status"><span class="badge ${guest.is_used ? "used" : "not-used"}">${guest.is_used ? "Entered" : "Not entered"}</span></td><td data-col="qr"><a class="qr-thumb-link" href="${qrUrl}" target="_blank" rel="noopener"><img class="qr-thumb" src="${qrUrl}" alt="QR code for ${escapeHtml(guest.name)}"></a></td><td class="when" data-col="when" data-label="Registered">${escapeHtml(formatDate(guest.created_at))}</td><td class="when" data-col="when" data-label="Entered">${escapeHtml(formatDate(guest.entry_at))}</td><td data-col="actions"><div class="row-actions">${action}<button type="button" class="btn btn--sm" data-edit-guest="${guest.id}" title="Edit entry">Edit</button><button type="button" class="btn btn--sm btn--icon" title="Send pass on WhatsApp" aria-label="Send pass to ${escapeHtml(guest.name)} on WhatsApp" data-share-guest="${escapeHtml(JSON.stringify(guest))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4 10 14M21 4l-6.5 17-3.5-7-7-3.5z"/></svg></button><button type="button" class="btn btn--sm btn--icon btn--danger" title="Delete guest" aria-label="Delete ${escapeHtml(guest.name)}" data-delete-guest="${guest.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg></button></div></td></tr>`;
     }).join("");
 }
