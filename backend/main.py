@@ -647,7 +647,7 @@ def export_json_backup(
         return data
 
     backup = {
-        "format": "qr-entry-system-backup",
+        "format": "Entry_Desk_Backup",
         "version": 1,
         "exported_at": datetime.now().isoformat(),
         "data": {
@@ -700,7 +700,7 @@ async def import_json_backup(
     # Accept this application's versioned export, a simple {"guests": [...]} file,
     # or a bare array of records.
     settings_config = None
-    if isinstance(backup, dict) and backup.get("format") == "qr-entry-system-backup":
+    if isinstance(backup, dict) and backup.get("format") in ("Entry_Desk_Backup", "qr-entry-system-backup"):
         if backup.get("version") != 1:
             raise HTTPException(status_code=400, detail="Unsupported backup version.")
         data = backup.get("data")
