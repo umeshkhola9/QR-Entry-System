@@ -699,7 +699,7 @@ function renderCustomRegistrationFields(fields) {
         input.name = `custom_${key}`;
         input.dataset.customKey = key;
         input.required = Boolean(field.required && type !== "checkbox");
-        if (type !== "checkbox") input.placeholder = field.placeholder || (type === "date" ? DATE_DEFAULT_PLACEHOLDER : "");
+        if (type !== "checkbox") input.placeholder = field.placeholder || DEFAULT_PLACEHOLDERS[type] || "";
         if (type === "checkbox") { input.value = "true"; input.required = Boolean(field.required); }
         if (!["date", "select", "checkbox"].includes(type) && field.min_length) input.minLength = Number(field.min_length);
         if (!["date", "select", "checkbox"].includes(type) && field.max_length) input.maxLength = Number(field.max_length);
@@ -766,6 +766,16 @@ const DATE_FORMAT_PRESETS = [
 ];
 const DATE_FORMAT_VALUES = DATE_FORMAT_PRESETS.map((preset) => preset.pattern);
 const DATE_DEFAULT_PLACEHOLDER = "Enter Date";
+// Default placeholder per input type (dropdown and checkbox have none). Keep in sync with DEFAULT_PLACEHOLDERS in main.py.
+const DEFAULT_PLACEHOLDERS = {
+    text: "Enter Your Text",
+    textarea: "Enter Your Text",
+    number: "Enter Your Number",
+    tel: "Enter Your Phone No",
+    date: DATE_DEFAULT_PLACEHOLDER,
+    email: "Enter Your Email",
+    url: "Enter URL"
+};
 // Shown when a date field has no format chosen (and for the Event date in Settings).
 const DATE_DEFAULT_FORMAT = "DD-MM-YYYY";
 const MONTH_ABBREVIATIONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -1097,7 +1107,11 @@ function openCustomFieldModal(existingKey, onSaved) {
         overlay.querySelector("[data-pattern-hint]").textContent = isDate ? "Pick a format below. Default: DD-MM-YYYY." : "Regular expression; leave blank for no custom pattern.";
         overlay.querySelector("[data-preset-title]").textContent = isDate ? "Quick Select Date Formats" : "Quick Select Patterns";
         $("pattern").readOnly = isDate;
-        $("placeholder").placeholder = isSelect ? "" : "e.g. Enter company name";
+        // The Placeholder box starts with the type's default text and hints it as "e.g. <default>".
+        const defaultPlaceholder = DEFAULT_PLACEHOLDERS[type] || "";
+        $("placeholder").placeholder = defaultPlaceholder ? `e.g. ${defaultPlaceholder}` : "";
+        const currentPlaceholder = $("placeholder").value.trim();
+        if (!currentPlaceholder || Object.values(DEFAULT_PLACEHOLDERS).includes(currentPlaceholder)) $("placeholder").value = defaultPlaceholder;
         $("pattern").placeholder = isDate ? "e.g. DD/MM/YYYY" : "e.g. [A-Z0-9]+";
         if (isPhone) {
             $("min_length").value = PHONE_FIELD_RULES.min_length;
@@ -1106,7 +1120,6 @@ function openCustomFieldModal(existingKey, onSaved) {
         } else if (isDate) {
             // A regex is not a date format: keep the pattern only if it is a listed format.
             if (!DATE_FORMAT_VALUES.includes($("pattern").value)) $("pattern").value = DATE_DEFAULT_FORMAT;
-            if (!wasDate && !$("placeholder").value.trim()) $("placeholder").value = DATE_DEFAULT_PLACEHOLDER;
             syncDateLengths();
         } else if (isCheckbox) {
             // Checkbox: no placeholder, help text or pattern; lengths come from the two texts.
@@ -1122,7 +1135,6 @@ function openCustomFieldModal(existingKey, onSaved) {
             $("min_length").value = 0;
             $("max_length").value = 250;
             $("pattern").value = "";
-            if (wasDate && $("placeholder").value.trim() === DATE_DEFAULT_PLACEHOLDER) $("placeholder").value = "";
         }
         wasPhone = isPhone;
         wasDate = isDate;
@@ -1223,7 +1235,7 @@ function openCustomFieldModal(existingKey, onSaved) {
             label, key: existing ? existing.key : "", type,
             options: type === "select" ? options : [],
             required: $("required").checked, unique, search: $("search").checked,
-            placeholder: isCheckbox ? "" : ($("placeholder").value.trim() || (isDate ? DATE_DEFAULT_PLACEHOLDER : "")), help_text: isDate || isSelect || isCheckbox ? "" : $("help_text").value.trim(),
+            placeholder: isCheckbox ? "" : ($("placeholder").value.trim() || DEFAULT_PLACEHOLDERS[type] || ""), help_text: isDate || isSelect || isCheckbox ? "" : $("help_text").value.trim(),
             true_text: isCheckbox ? trueText : "", false_text: isCheckbox ? falseText : "",
             min_length: minLength, max_length: maxLength,
             min: type === "number" && minValue !== "" ? minValue : null,
