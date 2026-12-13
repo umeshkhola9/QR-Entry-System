@@ -1760,6 +1760,8 @@ async function initSettingsPage() {
     });
     const saveSettings = async () => {
         const payload = settingsSnapshot(form, editor);
+        let before = {};
+        try { before = JSON.parse(settingsInitialSnapshot); } catch (error) { /* no baseline */ }
         setButtonLoading(saveButton, true, "Saving...");
         saveButton.disabled = true;
         try {
@@ -1769,6 +1771,10 @@ async function initSettingsPage() {
             try { localStorage.setItem("entryDeskPublicConfig", JSON.stringify(saved)); } catch (error) { /* cache is optional */ }
             populateSettingsForm(form, editor, saved);
             notify(message, "Settings saved successfully. Your event pages will use the updated configuration.", "success");
+            // Protection takes effect at once on the server; say which pages were locked or opened.
+            [["protect_register", "Register"], ["protect_scanner", "Scanner"], ["protect_dashboard", "Dashboard"]].forEach(([key, name]) => {
+                if (key in before && before[key] !== saved[key]) showToast(saved[key] ? "success" : "warning", saved[key] ? `${name} page is now locked.` : `${name} page is now open to everyone.`);
+            });
             return true;
         } catch (error) {
             notify(message, error.message, "error");
@@ -2719,6 +2725,32 @@ function initDashboardPage() {
     loadGuests();
 }
 
+// An open page that is not protected checks the settings again (every 10 s, and when the tab
+// is shown or focused). Once the page has become protected it reloads, which shows the login screen.
+function watchPageProtection(settingKey) {
+    let checking = false;
+    const check = async () => {
+        if (checking || document.visibilityState === "hidden") return;
+        checking = true;
+        try {
+            const response = await fetch("/public-config", { cache: "no-store" });
+            if (!response.ok) return;
+            const fresh = await response.json();
+            if (!fresh || typeof fresh !== "object") return;
+            try { localStorage.setItem("entryDeskPublicConfig", JSON.stringify(fresh)); } catch (error) { /* cache is optional */ }
+            const token = getAuthToken();
+            if (fresh[settingKey] === true && !(token && !isTokenExpired(token))) {
+                queueToast("info", "This page is now locked. Enter the staff password to continue.");
+                window.location.reload();
+            }
+        } catch (error) { /* offline: try again later */ }
+        finally { checking = false; }
+    };
+    window.setInterval(check, 10000);
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+}
+
 // ======================================================
 // Event Listeners
 // ======================================================
@@ -2731,9 +2763,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Home is always open and Settings is always locked. The other pages follow the
     // "Page protection" settings; the server enforces the same rule on their APIs.
     const pages = {
-        registration: { init: initRegistrationPage, isProtected: appConfig?.protect_register === true },
-        scanner: { init: initScannerPage, isProtected: appConfig?.protect_scanner !== false },
-        dashboard: { init: initDashboardPage, isProtected: appConfig?.protect_dashboard !== false },
+        registration: { init: initRegistrationPage, isProtected: appConfig?.protect_register === true, key: "protect_register" },
+        scanner: { init: initScannerPage, isProtected: appConfig?.protect_scanner !== false, key: "protect_scanner" },
+        dashboard: { init: initDashboardPage, isProtected: appConfig?.protect_dashboard !== false, key: "protect_dashboard" },
         settings: { init: initSettingsPage, isProtected: true },
     };
     const current = pages[page];
@@ -2751,6 +2783,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         mainContent.setAttribute("aria-hidden", "false");
     }
     current.init();
+    if (current.key) watchPageProtection(current.key);
 });
 
 // ======================================================
