@@ -2853,19 +2853,32 @@ listenForSystemTheme();
 // Every popup window is a full-screen page: size it to the area above the on-screen keyboard.
 function fitWindows() {
     const viewport = window.visualViewport;
-    if (!viewport || viewport.scale > 1.01) return;
+    if (!viewport) return;
+    // Follow the visible area exactly. No zoom check: "desktop view" on a phone, and the browser's
+    // zoom-on-focus, change the scale while the keyboard is open.
     document.querySelectorAll(".auth-overlay, .guest-popup-overlay").forEach((page) => {
-        page.style.top = `${viewport.offsetTop}px`;
-        page.style.height = `${viewport.height}px`;
-        page.style.bottom = "auto";
-        const focused = document.activeElement;
-        if (focused && page.contains(focused) && focused.matches("input, textarea, select")) {
-            focused.scrollIntoView({ block: "nearest" });
-        }
+        Object.assign(page.style, {
+            top: `${viewport.offsetTop}px`,
+            left: `${viewport.offsetLeft}px`,
+            width: `${viewport.width}px`,
+            height: `${viewport.height}px`,
+            right: "auto",
+            bottom: "auto"
+        });
+        page.style.setProperty("--win-width", `${viewport.width}px`);
     });
 }
-window.visualViewport?.addEventListener("resize", fitWindows);
+function revealFocusedField() {
+    fitWindows();
+    const focused = document.activeElement;
+    if (focused?.closest?.(".auth-overlay") && focused.matches("input, textarea, select")) {
+        focused.scrollIntoView({ block: "nearest" });
+    }
+}
+window.visualViewport?.addEventListener("resize", revealFocusedField);
 window.visualViewport?.addEventListener("scroll", fitWindows);
-// Some keyboards finish animating after the last resize event, so measure once more.
-document.addEventListener("focusin", () => setTimeout(fitWindows, 350));
-document.addEventListener("focusout", () => setTimeout(fitWindows, 350));
+window.addEventListener("resize", fitWindows);
+// Keyboards animate at different speeds, so measure again a few times.
+["focusin", "focusout"].forEach((type) => document.addEventListener(type, () => {
+    [100, 350, 700].forEach((delay) => setTimeout(revealFocusedField, delay));
+}));
