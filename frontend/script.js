@@ -887,7 +887,13 @@ function cloneFields(fields) {
 
 // Generic Confirm / Cancel dialog (same overlay + card styling as the other
 // modals). Resolves true on Confirm and false on Cancel or Escape.
-function showConfirmDialog({ title, message, confirmLabel = "Confirm", cancelLabel = "Cancel", danger = false, confirmFirst = false, extraLabel = "" }) {
+function showConfirmDialog(options) {
+    const result = buildConfirmDialog(options);
+    fitWindows();
+    return result;
+}
+
+function buildConfirmDialog({ title, message, confirmLabel = "Confirm", cancelLabel = "Cancel", danger = false, confirmFirst = false, extraLabel = "" }) {
     return new Promise((resolve) => {
         const previouslyFocused = document.activeElement;
         const overlay = document.createElement("div");
@@ -1403,8 +1409,28 @@ function openCustomFieldModal(existingKey, onSaved) {
         overlay.remove();
         if (previouslyFocused && typeof previouslyFocused.focus === "function" && document.contains(previouslyFocused)) previouslyFocused.focus();
     };
-    cancelButton.addEventListener("click", close);
-    overlay.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault(); close(); } });
+    const readState = () => JSON.stringify(Array.from(overlay.querySelectorAll("input, select, textarea"), (input) => ["checkbox", "radio"].includes(input.type) ? input.checked : input.value));
+    let snapshot = null;
+    let askingToSave = false;
+    let skipConfirm = false;
+    const isDirty = () => overlay.isConnected && snapshot !== null && readState() !== snapshot;
+    const warnBeforeLeave = (event) => { if (isDirty()) { event.preventDefault(); event.returnValue = ""; } };
+    window.addEventListener("beforeunload", warnBeforeLeave);
+    const requestClose = async () => {
+        if (askingToSave || saveButton.disabled) return;
+        if (!isDirty()) { close(); return; }
+        askingToSave = true;
+        const choice = await showConfirmDialog({ title: "Save changes?", message: "You have unsaved changes to this field.", confirmLabel: "Save changes", cancelLabel: "Keep editing", extraLabel: "Discard" });
+        askingToSave = false;
+        if (choice === "extra") close();
+        else if (choice === true) {
+            skipConfirm = true; // the person already chose to save
+            overlay.querySelector("#cfForm").requestSubmit();
+            skipConfirm = false;
+        }
+    };
+    cancelButton.addEventListener("click", requestClose);
+    overlay.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault(); requestClose(); } });
 
     // Reads the form into a field object and returns { error } or { value }.
     const readForm = () => {
@@ -1453,6 +1479,9 @@ function openCustomFieldModal(existingKey, onSaved) {
         return { value };
     };
 
+    snapshot = readState();
+    fitWindows();
+
     overlay.querySelector("#cfForm").addEventListener("submit", async (event) => {
         event.preventDefault();
         if (saveButton.disabled) return;
@@ -1464,7 +1493,7 @@ function openCustomFieldModal(existingKey, onSaved) {
             && !customFieldsState.some((item) => item.key !== existing.key && item.unique));
         const searchNote = losesUnique ? " No field will be unique, so the dashboard will search by Name." : "";
 
-        const confirmed = await showConfirmDialog({
+        const confirmed = skipConfirm || await showConfirmDialog({
             title: existing ? "Save changes to this field?" : "Save this custom field?",
             message: existing
                 ? `Do you really want to save your changes to “${value.label}”? The change applies after you click Save settings.${searchNote}`
@@ -2325,31 +2354,13 @@ function initDashboardPage() {
         setMessage(editOverlay.querySelector("#editEntryError"), "");
         editOverlay.hidden = false;
         editOverlay.style.display = "block";
-        fitEditPage();
+        fitWindows();
         editOverlay.scrollTop = 0;
         // Freeze the dashboard behind the window.
         document.documentElement.style.overflow = "hidden";
         editSnapshot = readEditValues();
         editOverlay.querySelector("#editEntryName").focus();
     }
-
-    // Size the page to the area above the on-screen keyboard, so its bottom can be scrolled into view.
-    function fitEditPage() {
-        const viewport = window.visualViewport;
-        if (!viewport || editOverlay.hidden || viewport.scale > 1.01) return;
-        editOverlay.style.top = `${viewport.offsetTop}px`;
-        editOverlay.style.height = `${viewport.height}px`;
-        editOverlay.style.bottom = "auto";
-        const focused = document.activeElement;
-        if (focused && editOverlay.contains(focused) && focused.matches("input, textarea, select")) {
-            focused.scrollIntoView({ block: "nearest" });
-        }
-    }
-    window.visualViewport?.addEventListener("resize", fitEditPage);
-    window.visualViewport?.addEventListener("scroll", fitEditPage);
-    // Some keyboards finish animating after the last resize event, so measure once more.
-    editOverlay.addEventListener("focusin", () => setTimeout(fitEditPage, 350));
-    editOverlay.addEventListener("focusout", () => setTimeout(fitEditPage, 350));
 
     let editSnapshot = "";
     let askingToSave = false;
@@ -2803,3 +2814,24 @@ function listenForSystemTheme() {
 // to avoid a flash of the wrong theme.
 loadTheme();
 listenForSystemTheme();
+
+
+// Every popup window is a full-screen page: size it to the area above the on-screen keyboard.
+function fitWindows() {
+    const viewport = window.visualViewport;
+    if (!viewport || viewport.scale > 1.01) return;
+    document.querySelectorAll(".auth-overlay, .guest-popup-overlay").forEach((page) => {
+        page.style.top = `${viewport.offsetTop}px`;
+        page.style.height = `${viewport.height}px`;
+        page.style.bottom = "auto";
+        const focused = document.activeElement;
+        if (focused && page.contains(focused) && focused.matches("input, textarea, select")) {
+            focused.scrollIntoView({ block: "nearest" });
+        }
+    });
+}
+window.visualViewport?.addEventListener("resize", fitWindows);
+window.visualViewport?.addEventListener("scroll", fitWindows);
+// Some keyboards finish animating after the last resize event, so measure once more.
+document.addEventListener("focusin", () => setTimeout(fitWindows, 350));
+document.addEventListener("focusout", () => setTimeout(fitWindows, 350));
