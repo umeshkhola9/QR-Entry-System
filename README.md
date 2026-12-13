@@ -237,7 +237,7 @@ Mark a field **Unique / no duplicates** to reject values already used by another
 
 Nothing on the Settings page (including adding, editing or removing fields, theme and colour) is applied until you click **Save settings**. If you try to leave with unsaved changes you are asked to save or discard them; when closing or reloading the tab, the browser shows its own warning.
 
-On the dashboard, the **Edit entry** window opens as a full-screen page that scrolls as a whole and stays above the on-screen keyboard. Closing it with **Cancel** or Escape after making changes asks you to **Save changes**, **Discard** or **Keep editing**; refreshing or leaving the page shows the browser's own warning (support varies on iOS).
+On the dashboard, the **Edit entry** window opens as a full-screen page that scrolls as a whole and stays above the on-screen keyboard, with **Cancel** and **Save changes** docked at the bottom. Closing it with **Cancel** or Escape after making changes asks you to **Save changes**, **Discard** or **Keep editing**; refreshing or leaving the page shows the browser's own warning (support varies on iOS).
 
 The backend validates field values during registration as well as the browser, so bypassing the form does not bypass the configured validation rules. Back up your database before updating the project, then test registration, duplicate handling, and dashboard search with sample records before using it at a live event.
 
