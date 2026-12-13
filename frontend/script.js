@@ -677,7 +677,8 @@ document.addEventListener("click", (event) => {
 // Label text for the Edit popup; required fields get a red * after it.
 function requiredLabel(field) {
     const text = escapeHtml(field.label || field.key || "");
-    return field.required ? `${text} <span class="required-mark" aria-hidden="true">*</span>` : text;
+    // One inline span so the label is a single grid item: the star stays on the same line as the text.
+    return field.required ? `<span>${text}<span class="required-mark" aria-hidden="true">*</span></span>` : text;
 }
 
 function renderCustomRegistrationFields(fields) {
@@ -693,7 +694,7 @@ function renderCustomRegistrationFields(fields) {
             // Required fields get a red * after the label (shared look with the Edit popup).
             const labelText = document.createElement("span");
             const mark = document.createElement("span");
-            mark.className = "required-mark"; mark.setAttribute("aria-hidden", "true"); mark.textContent = " *";
+            mark.className = "required-mark"; mark.setAttribute("aria-hidden", "true"); mark.textContent = "*";
             labelText.append(document.createTextNode(field.label || key), mark);
             wrapper.append(labelText);
         } else {
@@ -2251,7 +2252,7 @@ function initAdminPage() {
             if (supported === "tel") return `<label class="field">${requiredLabel(field)}<input id="${escapeHtml(id)}" type="tel" data-edit-key="${escapeHtml(key)}" data-phone-digits value="${escapeHtml(value)}" inputmode="numeric" minlength="10" pattern="[0-9]{10}" title="Enter exactly 10 digits" ${field.required ? "required" : ""}></label>`;
             return `<label class="field">${requiredLabel(field)}<input id="${escapeHtml(id)}" type="${supported}" data-edit-key="${escapeHtml(key)}" value="${escapeHtml(value)}" maxlength="${supported === "number" ? "" : Number(field.max_length || 5000)}" ${field.required ? "required" : ""} ${field.min !== undefined && field.min !== null ? `min="${escapeHtml(field.min)}"` : ""} ${field.max !== undefined && field.max !== null ? `max="${escapeHtml(field.max)}"` : ""}></label>`;
         };
-        editFieldsContainer.innerHTML = `<label class="field">Name <span class="required-mark" aria-hidden="true">*</span><input id="editEntryName" name="name" required maxlength="120" value="${escapeHtml(guest.name || "")}"></label>` + definitions.map(makeControl).join("");
+        editFieldsContainer.innerHTML = `<label class="field"><span>Name<span class="required-mark" aria-hidden="true">*</span></span><input id="editEntryName" name="name" required maxlength="120" value="${escapeHtml(guest.name || "")}"></label>` + definitions.map(makeControl).join("");
         editFieldsContainer.querySelectorAll('input[type="checkbox"][data-edit-key]').forEach((box) => box.addEventListener("change", () => {
             const state = box.parentElement.querySelector("[data-checkbox-state]");
             if (state) state.textContent = box.checked ? box.dataset.trueText : box.dataset.falseText;
