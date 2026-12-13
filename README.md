@@ -55,7 +55,7 @@ QR-ENTRY-SYSTEM/
     ├── index.html            # Home (marketing/landing, data-page="home")
     ├── register.html         # Public registration (data-page="registration")
     ├── scanner.html          # Staff QR scanner (data-page="scanner", protected)
-    ├── admin.html            # Staff dashboard (data-page="admin", protected)
+    ├── dashboard.html        # Staff dashboard (data-page="dashboard", protected)
     ├── settings.html         # Staff settings (data-page="settings", protected)
     ├── 404.html              # Custom not-found page (data-page="notfound")
     ├── script.js             # ALL frontend logic (including the toast system)
@@ -69,7 +69,7 @@ QR-ENTRY-SYSTEM/
 |---|---|---|
 | Registration | `/` | Register a guest and generate their QR pass |
 | Scanner | `/scanner` | Scan QR codes at the gate for entry verification |
-| Admin Dashboard | `/admin` | View, search, filter, import/export, and manage all guests |
+| Admin Dashboard | `/dashboard` | View, search, filter, import/export, and manage all guests |
 | Settings | `/settings` | Lock the session or change the display theme |
 | 404 | any unmatched route | Custom "page not found" screen |
 

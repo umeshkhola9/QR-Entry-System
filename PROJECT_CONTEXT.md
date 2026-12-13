@@ -17,7 +17,7 @@ Locate code by **function name** (`grep -n "name" file`), not by line number.
    - Rewrite those entries to describe the new behaviour. Delete entries for removed code.
    - Never add dates, "changed/fixed/removed" notes, change-log rows or bug-fix records. This file states what the code *is*, not what it *was*.
    - If a limitation in §13 is resolved, delete its row. If you find something that contradicts this file, correct it.
-7. **Cache-busting:** after changing `style.css` or `script.js`, bump the `?v=` value of that file in `index.html`, `register.html`, `scanner.html`, `admin.html` and `settings.html`. (`404.html` uses unversioned URLs.)
+7. **Cache-busting:** after changing `style.css` or `script.js`, bump the `?v=` value of that file in `index.html`, `register.html`, `scanner.html`, `dashboard.html` and `settings.html`. (`404.html` uses unversioned URLs.)
 8. **Secrets:** never commit `.env`, passwords or `JWT_SECRET_KEY`.
 
 ---
@@ -74,7 +74,7 @@ Locate code by **function name** (`grep -n "name" file`), not by line number.
     ├── index.html      # Home (data-page="home")
     ├── register.html   # Public registration (data-page="registration")
     ├── scanner.html    # Staff scanner (data-page="scanner", protected)
-    ├── admin.html      # Staff dashboard (data-page="admin", protected)
+    ├── dashboard.html  # Staff dashboard (data-page="dashboard", protected)
     ├── settings.html   # Staff settings (data-page="settings", protected)
     ├── 404.html        # Not-found page (data-page="notfound")
     ├── script.js       # All frontend logic
@@ -176,7 +176,8 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 |---|---|---|---|---|---|
 | GET `/` | Public | `serve_home` | – | `index.html` (through `render_page`) | `Cache-Control: no-store` |
 | GET `/register` | Public | `serve_registration` | – | `register.html` (through `render_page`) | |
-| GET `/scanner`, `/admin`, `/settings` | Public* | `serve_scanner`, `serve_admin`, `serve_settings` | – | HTML pages (through `render_page`) | *HTML is public; their data calls need a JWT |
+| GET `/scanner`, `/dashboard`, `/settings` | Public* | `serve_scanner`, `serve_dashboard`, `serve_settings` | – | HTML pages (through `render_page`) | *HTML is public; their data calls need a JWT |
+| GET `/admin` | Public | `redirect_admin` | – | 307 redirect to `/dashboard` | |
 | GET/HEAD `/health` | Public | `health_check` | – | `{"status":"ok"}` | uptime checks |
 | GET `/public-config` | Public | `public_config` | – | `event_name, organization_name, event_date, event_location, event_description, logo_url, brand_color, theme, registration_open, scanner_sound, scanner_vibration, scanner_guest_popup, custom_fields, search_field` | |
 | GET `/api/settings` | Admin | `read_settings` | – | full settings object | |
@@ -220,7 +221,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `clean_settings(payload)` | main.py | validate/normalise all settings, custom fields, logo URL (local `/path` or http(s)), hex colour, search-field rules | `update_settings` |
 | `security_middleware` | main.py | body-size guard + security headers | every request |
 | `custom_404_handler` | main.py | serves `404.html` | all 404s |
-| `render_page(filename, db)`, `PUBLIC_CONFIG_KEYS` | main.py | serves one of the five pages with the current public settings built in: inserts, right after `<head>`, a script that writes the `/public-config` object (same keys as `PUBLIC_CONFIG_KEYS`, `<` `>` `&` U+2028/2029 escaped) into `localStorage.entryDeskPublicConfig`, adds the class `app-loading` to `<html>` (removed by `revealApp` in `script.js`, or by a 3 s timer in the same script) and replaces `src="/static/logo.png"` in the HTML with the configured `logo_url` (HTML-escaped). Responds with `Cache-Control: no-store`. Any error (DB, file) falls back to the plain `FileResponse` | `serve_home`, `serve_registration`, `serve_scanner`, `serve_admin`, `serve_settings` |
+| `render_page(filename, db)`, `PUBLIC_CONFIG_KEYS` | main.py | serves one of the five pages with the current public settings built in: inserts, right after `<head>`, a script that writes the `/public-config` object (same keys as `PUBLIC_CONFIG_KEYS`, `<` `>` `&` U+2028/2029 escaped) into `localStorage.entryDeskPublicConfig`, adds the class `app-loading` to `<html>` (removed by `revealApp` in `script.js`, or by a 3 s timer in the same script) and replaces `src="/static/logo.png"` in the HTML with the configured `logo_url` (HTML-escaped). Responds with `Cache-Control: no-store`. Any error (DB, file) falls back to the plain `FileResponse` | `serve_home`, `serve_registration`, `serve_scanner`, `serve_dashboard`, `serve_settings` |
 | `register_guest` / `_register_guest` | main.py | rate limit + process-wide `_guest_lock` (shared with manual/reset/edit/delete/import); validate against `custom_fields`; generate unique token; insert | `/register` |
 | `verify_qr` | main.py | apply scan gap, then call `_verify_token` | `/verify` |
 | `_verify_token` | main.py | atomic check-in by token | `verify_qr` |
@@ -271,7 +272,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `loadPublicConfig` | apply cached config (then `revealApp()`), fetch `/public-config`, cache it, `applyAppConfig`, `revealApp()` |
 | `revealApp()` | removes `html.app-loading`, which the server sets on every page it serves so the default markup stays hidden until the settings are applied |
 | `setSkeleton(element, isLoading)` | toggles `.is-skeleton` and `aria-busy`; used for the dashboard `.summary`, `.settings-layout`, the ticket `.qr-box` and `#scannerViewport` |
-| `nameHeaderCell`, `applyNameColumnLock`, `toggleNameColumnLock` | the Name `<th>` with its Lock / Unlock button (`[data-name-lock]`, used by `renderGuests` and `renderGuestSkeleton`); toggles `table.name-locked`; locked unless `entryDeskNameLocked` is `"false"`; click is delegated on `#guestsTableHead` in `initAdminPage` |
+| `nameHeaderCell`, `applyNameColumnLock`, `toggleNameColumnLock` | the Name `<th>` with its Lock / Unlock button (`[data-name-lock]`, used by `renderGuests` and `renderGuestSkeleton`); toggles `table.name-locked`; locked unless `entryDeskNameLocked` is `"false"`; click is delegated on `#guestsTableHead` in `initDashboardPage` |
 | `renderGuestSkeleton(fields, rows)` | placeholder table head and `.skeleton-row` rows (default 5) with the same `data-col` cells as `renderGuests`, so the desktop table and phone cards keep their shape |
 | `applyBrandColor(color)` | sets `--brand` and `--on-brand` by luminance |
 | `applyAppConfig()` | brand, theme, logo, titles; registration heading/meta; closed-registration lock; scanner heading |
@@ -294,9 +295,9 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `setCameraCardStatus`, `setScanStatus` | scanner status UI |
 | `initScannerPage` | html5-qrcode start / switch camera; inner `verifyToken` (POST `/verify`; also shows a toast: VALID → success, USED → warning, INVALID / failure → error), `holdScanner` (countdown), `startScanner` (ready → info toast, camera failure → error toast), `waitForScannerLibrary` |
 | `guestFieldValue`, `hasFieldEntry`, `renderGuests`, `updateAdminStats`, `setActiveFilterButton` | dashboard table (dynamic columns) and stats |
-| `initAdminPage` | builds the Edit modal (inner `openEditEntry`, `closeEditEntry`); `loadGuests`, `updateGuestState`; table click handler (WhatsApp share / Edit / Enter / Undo / Delete; while Enter / Undo shows *Updating…* the button is wrapped in a fixed-size `.row-action-slot` and positioned `right:0`, so it grows to the left and Edit / Share / Delete do not move; the wrapper is removed again if the request fails); import (`showImportChoiceDialog`) and export handlers |
+| `initDashboardPage` | builds the Edit modal (inner `openEditEntry`, `closeEditEntry`); `loadGuests`, `updateGuestState`; table click handler (WhatsApp share / Edit / Enter / Undo / Delete; while Enter / Undo shows *Updating…* the button is wrapped in a fixed-size `.row-action-slot` and positioned `right:0`, so it grows to the left and Edit / Share / Delete do not move; the wrapper is removed again if the request fails); import (`showImportChoiceDialog`) and export handlers |
 | `getSystemTheme`, `applyTheme`, `loadTheme`, `listenForSystemTheme` | theme resolution via `html[data-theme]` |
-| `DOMContentLoaded` listener | `enableSessionLockButtons()`, `flushQueuedToast()`, `await loadPublicConfig()`, then dispatch by `page` (registration → `initRegistrationPage`; scanner/admin/settings → `protectPage(init…)`; home/notfound → nothing more) |
+| `DOMContentLoaded` listener | `enableSessionLockButtons()`, `flushQueuedToast()`, `await loadPublicConfig()`, then dispatch by `page` (registration → `initRegistrationPage`; scanner/dashboard/settings → `protectPage(init…)`; home/notfound → nothing more) |
 
 ---
 
@@ -327,7 +328,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 ### 9.3 Feature → code map
 | Feature | Backend | Frontend |
 |---|---|---|
-| Staff login / session | `auth.py`, `login` | `protectPage`, `authFetch`, `showSessionContinueModal`, `enableSessionLockButtons`, login overlay in scanner/admin/settings HTML |
+| Staff login / session | `auth.py`, `login` | `protectPage`, `authFetch`, `showSessionContinueModal`, `enableSessionLockButtons`, login overlay in scanner/dashboard/settings HTML |
 | Rate limiting | `AttemptLimiter`, `login_limiter`, `register_limiter`, `client_ip` | – |
 | Public registration | `register_guest`, `_register_guest`, `RegisterGuestRequest/Response` | `register.html`, `initRegistrationPage`, `renderCustomRegistrationFields` |
 | Custom registration fields | `clean_settings` | `settings.html`, `customFieldEditorRow`, `renderCustomFieldList`, `openCustomFieldModal`, `removeCustomField`, `stageCustomFields`, `showConfirmDialog`, `initSettingsPage` |
@@ -335,11 +336,11 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | Unique / searchable field | `clean_settings`, `_register_guest`, `edit_guest` | `renderGuests`, `guestFieldValue`, `loadGuests` |
 | QR generation / download | `generate_qr_image`, `get_qr` | `initRegistrationPage`, `buildGuestQrUrl` |
 | Scanning and verification | `verify_qr` | `scanner.html`, `initScannerPage`, `setScanStatus`, `playScannerFeedback` |
-| Manual check-in / undo | `manual_entry`, `reset_entry` | `initAdminPage` table handler |
+| Manual check-in / undo | `manual_entry`, `reset_entry` | `initDashboardPage` table handler |
 | Edit / delete entry | `edit_guest`, `delete_guest` | `openEditEntry`, edit form submit, delete handler |
 | Dashboard table, stats, search, filters | `get_guests` | `renderGuests`, `updateAdminStats`, `setActiveFilterButton`, `loadGuests` |
-| WhatsApp share | – | share branch in the `initAdminPage` click handler |
-| JSON backup / restore | `export_json_backup`, `import_json_backup` | `initAdminPage` import/export handlers; buttons in `admin.html` |
+| WhatsApp share | – | share branch in the `initDashboardPage` click handler |
+| JSON backup / restore | `export_json_backup`, `import_json_backup` | `initDashboardPage` import/export handlers; buttons in `dashboard.html` |
 | Event settings (name, date, location, description, logo) | `get_settings`, `clean_settings`, `/api/settings`, `/public-config` | `settings.html`, `initSettingsPage`, `applyAppConfig`, `loadPublicConfig` |
 | Brand colour | `clean_settings` (hex) | `applyBrandColor`, `style.css` `--brand*`, head bootstrap scripts |
 | Theme light / dark / system | `clean_settings` (`theme`) | `applyTheme`, `loadTheme`, `listenForSystemTheme`, `style.css` `html[data-theme="dark"]` |
@@ -349,7 +350,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | Security headers / body limit / CORS | `security_middleware`, CORS block in `main.py` | – |
 | Static pages and 404 | page routes, `custom_404_handler`, `/static` mount | `404.html`, `index.html` |
 | Schema evolution | `models.py` | – |
-| Toast notifications | – | `showToast`, `notify`, `queueToast`, `flushQueuedToast`, `dismissToast`; `style.css` `.toast-region` / `.toast*` block at the end; calls in `protectPage`, `initRegistrationPage`, `initScannerPage`, `initAdminPage`, `initSettingsPage`, `applyAppConfig`, `authFetch`, online/offline listeners |
+| Toast notifications | – | `showToast`, `notify`, `queueToast`, `flushQueuedToast`, `dismissToast`; `style.css` `.toast-region` / `.toast*` block at the end; calls in `protectPage`, `initRegistrationPage`, `initScannerPage`, `initDashboardPage`, `initSettingsPage`, `applyAppConfig`, `authFetch`, online/offline listeners |
 | Look and feel / responsive | – | `style.css` (tokens, base, app bar, buttons/fields, pattern preset chips in the field editor, field-list drag handle and drag states, `.date-input` formatted date inputs, toast notifications, skeleton loading, lock screen, registration/ticket, scanner, dashboard, settings, home, not-found, responsive `@media`; mobile bottom tab bar ≤720px) |
 | Navigation bar | – | `<nav class="app-nav">` duplicated in the five non-404 pages (edit all five) |
 
@@ -358,7 +359,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 - **Protected pages:** `#loginOverlay`, `#authForm`, `#authPassword`, `#authError`, `#mainContent`, `[data-lock-session]`.
 - **register.html:** `#registrationForm` (input `name="name"`, placeholder "Enter Your Name"), `#registrationSubmit`, `#registrationMessage`, `#registrationResult` (`data-state` empty/issued), `#qrImage`, `#ticketName`, `#resultToken`, `#downloadQrButton`.
 - **scanner.html:** `#cameraPill`, `#switchCameraButton`, `#scannerViewport`, `#scannerHint`, `#scanStatus`, `#scanTitle`, `#scanMessage`, `.scanner-panel`.
-- **admin.html:** `#importJsonInput`, `#importJsonButton`, `#downloadJsonButton`, `#refreshGuests`, `#statTotal`, `#statUsed`, `#statRemaining`, `#statPercent`, `#statProgress`, `#searchRoll`, `.filter-chip[data-filter]`, `#adminMessage`, `#guestsTableHead`, `#guestsTableBody`. The Edit modal (`#editEntryOverlay` etc.) is created by JS.
+- **dashboard.html:** `#importJsonInput`, `#importJsonButton`, `#downloadJsonButton`, `#refreshGuests`, `#statTotal`, `#statUsed`, `#statRemaining`, `#statPercent`, `#statProgress`, `#searchRoll`, `.filter-chip[data-filter]`, `#adminMessage`, `#guestsTableHead`, `#guestsTableBody`. The Edit modal (`#editEntryOverlay` etc.) is created by JS.
 - **settings.html:** `#settingsForm` (controls named `event_name, organization_name, event_date, event_location, event_description, logo_url, theme, brand_color, registration_open, scanner_sound, scanner_vibration, scanner_guest_popup`), `#customFieldsEditor` (list of label + Edit + Remove rows), `#addCustomField`, `#customFieldCount`, `#discardSettingsButton`, `#saveSettingsButton`, `#settingsMessage`, `#settingsDirtyLabel`, `#saveBarTitle`, `#saveBarHint`, `#brandColorValue`, `#summaryEventName`, `#summaryEventMeta`, `#summaryRegistration`, `#summaryFields`, `#summarySound`, `#summaryVibration`, `#summaryGuestPopup`.
 
 ---
@@ -377,7 +378,7 @@ uvicorn backend.main:app --reload
 - **Production:** Python runtime, `pip install -r requirements.txt`, PostgreSQL, the env vars from §5.1, and `uvicorn backend.main:app --host 0.0.0.0 --port $PORT`. Health check path: `/health`. The hosting platform is not defined in the repo (the code and README assume a Render-style host with `postgres://` URLs).
 - **Single worker recommended:** `_guest_lock` and both rate limiters are per process.
 - The database is not backed up by the app; use dashboard Export and/or provider backups.
-- **Manual smoke test:** (1) `/health` returns ok; (2) register a guest on `/register` and download the QR; (3) log in on `/scanner`, scan once → "Entry allowed", again → "Already used"; (4) `/admin` lists the guest and Undo / Enter / Edit / Delete work; (5) Export, then Import (Add) a small file; (6) save a change in `/settings` and confirm `/register` reflects it.
+- **Manual smoke test:** (1) `/health` returns ok; (2) register a guest on `/register` and download the QR; (3) log in on `/scanner`, scan once → "Entry allowed", again → "Already used"; (4) `/dashboard` lists the guest and Undo / Enter / Edit / Delete work; (5) Export, then Import (Add) a small file; (6) save a change in `/settings` and confirm `/register` reflects it.
 
 ---
 
@@ -408,14 +409,14 @@ uvicorn backend.main:app --reload
 
 | ID | Limitation | Where |
 |---|---|---|
-| L-1 | WhatsApp phone cleanup uses regex `/\\D/g` (a literal backslash + `D`), so non-digits are **not** stripped and only plain digit strings work. It also hard-codes country code `91` for 10-digit numbers. | `initAdminPage` share branch |
+| L-1 | WhatsApp phone cleanup uses regex `/\\D/g` (a literal backslash + `D`), so non-digits are **not** stripped and only plain digit strings work. It also hard-codes country code `91` for 10-digit numbers. | `initDashboardPage` share branch |
 | L-2 | `@app.exception_handler(404)` returns the HTML 404 page for **all** 404s, including API `HTTPException(404)` (`/qr/<bad>`, record not found). | `custom_404_handler` |
 | L-3 | Import REPLACE writes `app_settings` from the file without `clean_settings`; ADD mode does not enforce custom-field uniqueness. | `import_json_backup` |
 | L-4 | `created_at` / `entry_at` are naive server-local times, but `formatDate` appends `Z` (treats them as UTC). Correct only if the server runs in UTC. | `models.py`, `formatDate` |
 | L-5 | `_guest_lock`, the rate limiters and the scan gap are in-process; multiple workers/instances lose the guarantees (duplicate unique values possible; limits multiply). | `main.py`, `auth.py` |
 | L-6 | `_register_guest` and `edit_guest` load all guests to check uniqueness (O(n) per request); `/guests` has no pagination. | `main.py` |
 | L-7 | Nothing writes `localStorage.theme`; `loadTheme()` applies "system" first, then `applyAppConfig` applies the saved theme (possible brief flash). The OS-theme listener re-applies "system" even if light/dark is configured. | `script.js` theme section |
-| L-8 | Dashboard buttons read "Import" / "Export" in `admin.html` but JS resets them to "Import JSON" / "Export JSON" after first use. | `admin.html`, `initAdminPage` |
+| L-8 | Dashboard buttons read "Import" / "Export" in `dashboard.html` but JS resets them to "Import JSON" / "Export JSON" after first use. | `dashboard.html`, `initDashboardPage` |
 | L-9 | Login UI shows the same error for any failure (wrong password, rate limit, server misconfiguration). | `protectPage` |
 | L-10 | External dependencies without fallback: unpkg `html5-qrcode` (no SRI; `waitForScannerLibrary` retries forever with no user message) and the Google Fonts `@import`. | `scanner.html`, `script.js`, `style.css` |
 | L-11 | Single shared plaintext env password; JWT in `sessionStorage` (readable by any XSS); no server-side logout/revocation; `/guests` and the share button expose raw tokens to staff. | `auth.py`, `script.js` |
