@@ -174,9 +174,9 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 | Method & path | Auth | Handler | Request | Success response | Notes |
 |---|---|---|---|---|---|
-| GET `/` | Public | `serve_home` | – | `index.html` | `Cache-Control: no-store` |
-| GET `/register` | Public | `serve_registration` | – | `register.html` | |
-| GET `/scanner`, `/admin`, `/settings` | Public* | `serve_scanner`, `serve_admin`, `serve_settings` | – | HTML pages | *HTML is public; their data calls need a JWT |
+| GET `/` | Public | `serve_home` | – | `index.html` (through `render_page`) | `Cache-Control: no-store` |
+| GET `/register` | Public | `serve_registration` | – | `register.html` (through `render_page`) | |
+| GET `/scanner`, `/admin`, `/settings` | Public* | `serve_scanner`, `serve_admin`, `serve_settings` | – | HTML pages (through `render_page`) | *HTML is public; their data calls need a JWT |
 | GET/HEAD `/health` | Public | `health_check` | – | `{"status":"ok"}` | uptime checks |
 | GET `/public-config` | Public | `public_config` | – | `event_name, organization_name, event_date, event_location, event_description, logo_url, brand_color, theme, registration_open, scanner_sound, scanner_vibration, scanner_guest_popup, custom_fields, search_field` | |
 | GET `/api/settings` | Admin | `read_settings` | – | full settings object | |
@@ -220,6 +220,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `clean_settings(payload)` | main.py | validate/normalise all settings, custom fields, logo URL (local `/path` or http(s)), hex colour, search-field rules | `update_settings` |
 | `security_middleware` | main.py | body-size guard + security headers | every request |
 | `custom_404_handler` | main.py | serves `404.html` | all 404s |
+| `render_page(filename, db)`, `PUBLIC_CONFIG_KEYS` | main.py | serves one of the five pages with the current public settings built in: inserts, right after `<head>`, a script that writes the `/public-config` object (same keys as `PUBLIC_CONFIG_KEYS`, `<` `>` `&` U+2028/2029 escaped) into `localStorage.entryDeskPublicConfig`, adds the class `app-loading` to `<html>` (removed by `revealApp` in `script.js`, or by a 3 s timer in the same script) and replaces `src="/static/logo.png"` in the HTML with the configured `logo_url` (HTML-escaped). Responds with `Cache-Control: no-store`. Any error (DB, file) falls back to the plain `FileResponse` | `serve_home`, `serve_registration`, `serve_scanner`, `serve_admin`, `serve_settings` |
 | `register_guest` / `_register_guest` | main.py | rate limit + process-wide `_guest_lock` (shared with manual/reset/edit/delete/import); validate against `custom_fields`; generate unique token; insert | `/register` |
 | `verify_qr` | main.py | apply scan gap, then call `_verify_token` | `/verify` |
 | `_verify_token` | main.py | atomic check-in by token | `verify_qr` |
@@ -267,7 +268,8 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `showSessionContinueModal` | Continue / Log out after a refresh |
 | `addPasswordToggle` | Show/Hide on the password field |
 | `protectPage(onAuthorized)` | login overlay, token check, POST `/login`, runs page init once authorized |
-| `loadPublicConfig` | apply cached config, fetch `/public-config`, cache it, `applyAppConfig` |
+| `loadPublicConfig` | apply cached config (then `revealApp()`), fetch `/public-config`, cache it, `applyAppConfig`, `revealApp()` |
+| `revealApp()` | removes `html.app-loading`, which the server sets on every page it serves so the default markup stays hidden until the settings are applied |
 | `applyBrandColor(color)` | sets `--brand` and `--on-brand` by luminance |
 | `applyAppConfig()` | brand, theme, logo, titles; registration heading/meta; closed-registration lock; scanner heading |
 | `renderCustomRegistrationFields(fields)` | builds inputs (`name="custom_<Key>"`, `data-custom-key`) before the submit button; a `required` field's label is followed directly (no space) by a red `*` (`<span class="required-mark">`, colour `var(--bad)`) |
@@ -298,7 +300,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 ## 9. Architecture, data flow and feature map
 
 ### 9.1 Flows
-- **Page bootstrap (all pages except 404):** an inline `<script>` in `<head>` (duplicated in each page) reads `localStorage.entryDeskPublicConfig`, sets `data-theme` and `--brand`, and on `DOMContentLoaded` writes the cached event name / organization / logo into `.brand-name`, `.ticket-head` and `<title>` to avoid flicker. `404.html` has a smaller inline script (theme only). `script.js` then runs `loadTheme()` + `listenForSystemTheme()` immediately and `loadPublicConfig()` + page init on `DOMContentLoaded`.
+- **Page bootstrap (all pages except 404):** the server (`render_page`) first refreshes `localStorage.entryDeskPublicConfig` with the current settings through a script it inserts at the top of `<head>`, and marks `<html>` with `app-loading` (`style.css`: `html.app-loading body{visibility:hidden}`) so the static default markup is never painted while `script.js` is still downloading; `loadPublicConfig` calls `revealApp()` right after applying the settings (cache first, then again after the fetch), so even a first visit or a visit after clearing site data first shows the page with the saved theme, colour, name, logo and registration fields (no flash of the built-in defaults). Then an inline `<script>` in `<head>` (duplicated in each page) reads `localStorage.entryDeskPublicConfig`, sets `data-theme` and `--brand`, and on `DOMContentLoaded` writes the cached event name / organization / logo into `.brand-name`, `.ticket-head` and `<title>` to avoid flicker. `404.html` has a smaller inline script (theme only). `script.js` then runs `loadTheme()` + `listenForSystemTheme()` immediately and `loadPublicConfig()` + page init on `DOMContentLoaded`.
 - **Authentication:** `protectPage` → if a valid unexpired `sessionStorage.jwt` exists, show the page (after the "Welcome back" modal if the navigation was a reload); otherwise show the login overlay → `POST /login` → store `access_token` → page init. Staff calls use `authFetch`; a 401 clears the token and reloads. Any failed login response (including 429/500) shows the same "password isn't right" message.
 - **Registration:** `register.html` form (`name` + dynamic custom inputs) → `initRegistrationPage` builds `{name, extra_data}` (checkbox → boolean, others → string) → `POST /register` → `{token, qr_code_url}` → ticket shows `<img src="/qr/<token>">`, the token text and a download link → `GET /qr/{token}`. Typing again after issue resets the ticket.
 - **Scan:** `protectPage(initScannerPage)` → wait for `Html5Qrcode` (CDN) → camera (`environment`, fallback `user`) → decoded text → `verifyToken` (ignored while a request or countdown is running) → `POST /verify` → `VALID|INVALID|USED` → `playScannerFeedback` + `setScanStatus` → `holdScanner` counts down `cooldown_seconds` (2 s if 0 or the request fails; a 429 waits `Retry-After` silently).
