@@ -668,3 +668,19 @@ html.app-loading body::before{
 .auth-overlay.edit-page{z-index:1200;display:block}
 .guest-popup-overlay .guest-popup-list{max-height:none;overflow:visible}
 .guest-popup-overlay .guest-popup-close{position:sticky;bottom:16px;left:auto;transform:none;flex:none;align-self:center;margin-top:auto}
+
+/* ==========================================================================
+   Windows: one layout at every width
+   Popups (login, confirm, import, custom field, Edit entry, scan result) use the phone layout on
+   desktops, laptops and tablets too: a full-screen page, a centred content column, and a button bar
+   docked at the bottom that spans the whole window.
+   ========================================================================== */
+.auth-overlay,.guest-popup-overlay{--win-pad:max(22px,calc((100vw - 720px) / 2))}
+.auth-overlay>.auth-card,.guest-popup-overlay>.guest-popup{max-width:none;padding-left:var(--win-pad);padding-right:var(--win-pad)}
+.auth-overlay .page-actions.cf-actions,.edit-page .page-actions.edit-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));width:auto;margin-left:calc(-1 * var(--win-pad));margin-right:calc(-1 * var(--win-pad));padding-left:var(--win-pad);padding-right:var(--win-pad)}
+.auth-overlay .page-actions.cf-actions.cf-actions--stack{grid-template-columns:1fr}
+.auth-overlay .cf-actions .btn{padding:0 10px;white-space:normal}
+.guest-popup-overlay .guest-popup-list{width:100%}
+/* The page behind a window never scrolls, on any device. */
+html{scrollbar-gutter:stable}
+html:has(.cf-overlay,.guest-popup-overlay,#sessionContinueOverlay,.edit-page:not([hidden])){overflow:hidden}
