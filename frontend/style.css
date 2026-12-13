@@ -684,3 +684,8 @@ html.app-loading body::before{
 /* The page behind a window never scrolls, on any device. */
 html{scrollbar-gutter:stable}
 html:has(.cf-overlay,.guest-popup-overlay,#sessionContinueOverlay,.edit-page:not([hidden])){overflow:hidden}
+
+/* Phone-only window rules, applied at every width: single-column fields and phone-sized buttons. */
+.auth-overlay .field-editor-grid,.auth-overlay .field-rule-toggles{grid-template-columns:minmax(0,1fr)}
+.auth-overlay .btn{min-height:44px}
+.auth-overlay .page-actions .btn{padding:0 10px;font-size:.84rem}
