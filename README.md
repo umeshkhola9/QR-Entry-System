@@ -13,6 +13,7 @@ A **FastAPI + PostgreSQL/SQLite** web application for managing guest registratio
 - **Gap-free Guest IDs** — IDs are always 1, 2, 3 … N and are renumbered automatically after a delete or import. The QR token never changes, so issued passes keep working.
 - **JSON Backup & Restore** — Export all guest records and app settings to a JSON backup, then import it in ADD or REPLACE mode.
 - **Password-Protected Access** — Registration, Scanner, Admin, and Settings pages are locked behind a shared admin password (session-based).
+- **Lockable Name Column** — On desktop-size screens the dashboard’s Name column stays in place while the table scrolls sideways. The Lock / Unlock button in the Name header turns this on or off, and the browser remembers the choice.
 - **Skeleton Loading** — Animated placeholders while a page starts, the dashboard loads or refreshes, settings load, the camera starts and a QR image downloads. Follows the light/dark theme and stays still when reduced motion is turned on.
 - **Theme Support** — Light, dark, and system-based themes, adjustable from the Settings page.
 - **Toast Notifications** — Colour- and icon-coded success / error / warning / info toasts for every action (scan results, registration, login, settings, dashboard, import/export, offline/online). Responsive: top-right on desktop and tablet, full width under the header on phones, swipe or tap to dismiss.
