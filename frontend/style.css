@@ -428,19 +428,23 @@ tbody tr:hover:has(.empty-state){background:transparent}
   table,tbody{display:block}
   thead{display:none}
   tbody{display:grid;gap:12px}
-  tbody tr,tbody tr:hover{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 16px;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md)}
-  td{display:block;grid-column:span 3;padding:0;border:0;min-width:0;overflow-wrap:anywhere}
+  tbody tr,tbody tr:hover{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md)}
+  td{display:block;grid-column:span 1;padding:0;border:0;min-width:0;overflow-wrap:anywhere}
   td[data-label]::before{content:attr(data-label);display:block;font-size:.76rem;font-weight:500;color:var(--ink-2);margin-bottom:2px}
   td[data-col="name"]{grid-column:1/-1;padding-right:112px;font-size:1.08rem;font-family:var(--display);font-weight:700;letter-spacing:-.01em}
   td[data-col="name"]::before{display:none}
   td[data-col="status"]{position:absolute;top:16px;right:14px}
   td[data-col="status"]::before{display:none}
-  td[data-col="qr"]{grid-column:1/3;align-self:center;margin-top:4px}
+  /* Card order: Name, custom fields, then Registered (left) / Entered (right), then the bottom row
+     QR + Enter / Undo + Edit + Share + Delete, left aligned. The QR is pinned bottom-left and the
+     actions row is indented beside it. */
+  td[data-col="qr"]{position:absolute;left:16px;bottom:16px;margin:0}
   td[data-col="qr"]::before{display:none}
-  td[data-col="actions"]{grid-column:3/-1;align-self:center;margin-top:4px}
+  td[data-col="actions"]{grid-column:1/-1;display:flex;align-items:center;min-height:56px;padding-left:68px;margin-top:4px}
+  .row-actions{justify-content:flex-start;flex-wrap:wrap}
   .row-actions .btn{white-space:nowrap}
-  td[data-col="when"]{order:1}
-  td[data-col="qr"]{order:2}
+  td[data-col="when"]{order:1;grid-column:1}
+  td.when--entered{grid-column:2;text-align:right}
   td[data-col="actions"]{order:3}
   .qr-thumb{width:48px;height:48px}
   .when{white-space:normal}
