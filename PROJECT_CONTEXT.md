@@ -177,7 +177,6 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | GET `/` | Public | `serve_home` | – | `index.html` (through `render_page`) | `Cache-Control: no-store` |
 | GET `/register` | Public | `serve_registration` | – | `register.html` (through `render_page`) | |
 | GET `/scanner`, `/dashboard`, `/settings` | Public* | `serve_scanner`, `serve_dashboard`, `serve_settings` | – | HTML pages (through `render_page`) | *HTML is public; their data calls need a JWT |
-| GET `/admin` | Public | `redirect_admin` | – | 307 redirect to `/dashboard` | |
 | GET/HEAD `/health` | Public | `health_check` | – | `{"status":"ok"}` | uptime checks |
 | GET `/public-config` | Public | `public_config` | – | `event_name, organization_name, event_date, event_location, event_description, logo_url, brand_color, theme, registration_open, scanner_sound, scanner_vibration, scanner_guest_popup, custom_fields, search_field` | |
 | GET `/api/settings` | Admin | `read_settings` | – | full settings object | |
