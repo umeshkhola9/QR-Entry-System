@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import List, Dict, Any
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -211,9 +212,35 @@ DEFAULT_SETTINGS = {
     "scanner_sound": True,
     "scanner_vibration": True,
     "scanner_guest_popup": False,
+    "protect_register": False,
+    "protect_scanner": True,
+    "protect_dashboard": True,
     "custom_fields": [],
     "search_field": "",
 }
+
+PROTECT_KEYS = ("protect_register", "protect_scanner", "protect_dashboard")
+_optional_bearer = HTTPBearer(auto_error=False)
+
+
+def page_access(setting_key: str):
+    """Require the admin JWT only while the page using this API is protected.
+
+    Returns "admin" for a valid token, or "public" when the page is unprotected and there is none.
+    """
+    def dependency(
+        credentials: HTTPAuthorizationCredentials = Depends(_optional_bearer),
+        db: Session = Depends(get_db),
+    ) -> str:
+        try:
+            return require_admin(credentials)
+        except HTTPException:
+            if get_settings(db)[setting_key]:
+                raise
+            return "public"
+
+    return dependency
+
 
 def get_settings(db: Session) -> dict:
     row = db.get(AppSettings, 1)
@@ -276,6 +303,8 @@ def clean_settings(payload: dict) -> dict:
     result["scanner_sound"] = bool(result.get("scanner_sound", True))
     result["scanner_vibration"] = bool(result.get("scanner_vibration", True))
     result["scanner_guest_popup"] = bool(result.get("scanner_guest_popup", False))
+    for key in PROTECT_KEYS:
+        result[key] = bool(result.get(key, DEFAULT_SETTINGS[key]))
     fields = result.get("custom_fields", [])
     if not isinstance(fields, list) or len(fields) > 30:
         raise HTTPException(status_code=400, detail="Add up to 30 custom fields.")
@@ -411,7 +440,7 @@ async def custom_404_handler(request: Request, exc):
     return FileResponse(BASE_DIR / "frontend" / "404.html", status_code=404, headers={"Cache-Control": "no-store, max-age=0"})
 
 
-PUBLIC_CONFIG_KEYS = ("event_name", "organization_name", "event_date", "event_location", "event_description", "logo_url", "brand_color", "theme", "registration_open", "scanner_sound", "scanner_vibration", "scanner_guest_popup", "custom_fields", "search_field")
+PUBLIC_CONFIG_KEYS = ("event_name", "organization_name", "event_date", "event_location", "event_description", "logo_url", "brand_color", "theme", "registration_open", "scanner_sound", "scanner_vibration", "scanner_guest_popup", "protect_register", "protect_scanner", "protect_dashboard", "custom_fields", "search_field")
 NO_STORE_HEADERS = {"Cache-Control": "no-store, max-age=0"}
 DEFAULT_LOGO_SRC = 'src="/static/logo.png"'
 
@@ -536,7 +565,9 @@ def get_qr(token: str) -> StreamingResponse:
 
 
 @app.post("/register", response_model=RegisterGuestResponse, status_code=status.HTTP_201_CREATED)
-def register_guest(payload: RegisterGuestRequest, request: Request, db: Session = Depends(get_db)) -> RegisterGuestResponse:
+def register_guest(payload: RegisterGuestRequest, request: Request, db: Session = Depends(get_db),
+    _access: str = Depends(page_access("protect_register")),
+) -> RegisterGuestResponse:
     retry_after = register_limiter.hit(client_ip(request))
     if retry_after:
         raise HTTPException(
@@ -637,10 +668,11 @@ def verify_qr(
     payload: VerifyQRRequest,
     request: Request,
     db: Session = Depends(get_db),
-    _admin: str = Depends(require_admin),
+    _access: str = Depends(page_access("protect_scanner")),
 ) -> VerifyQRResponse:
     # One gap per login, so other gate devices are not blocked.
-    scanner_key = request.headers.get("authorization", "")
+    # Devices without a login are told apart by address and browser.
+    scanner_key = request.headers.get("authorization") or f"{client_ip(request)}|{request.headers.get('user-agent', '')}"
     wait = scan_cooldown.acquire(scanner_key)
     if wait:
         # Refused before touching the database: the pass is not marked as used.
@@ -699,7 +731,7 @@ def manual_entry(
     guest_id: int,
     token: str,
     db: Session = Depends(get_db),
-    _admin: str = Depends(require_admin),
+    _access: str = Depends(page_access("protect_dashboard")),
 ) -> EntryActionResponse:
     with _guest_lock:
         guest = get_guest_checked(db, guest_id, token)
@@ -735,7 +767,7 @@ def reset_entry(
     guest_id: int,
     token: str,
     db: Session = Depends(get_db),
-    _admin: str = Depends(require_admin),
+    _access: str = Depends(page_access("protect_dashboard")),
 ) -> ResetEntryResponse:
     with _guest_lock:
         guest = get_guest_checked(db, guest_id, token)
@@ -757,7 +789,7 @@ def reset_entry(
 @app.get("/guests", response_model=List[GuestResponse])
 def get_guests(
     db: Session = Depends(get_db),
-    _admin: str = Depends(require_admin),
+    _access: str = Depends(page_access("protect_dashboard")),
 ) -> List[GuestResponse]:
     return db.execute(select(Guest).order_by(Guest.created_at.desc())).scalars().all()
 
@@ -765,7 +797,7 @@ def get_guests(
 @app.get("/export-json")
 def export_json_backup(
     db: Session = Depends(get_db),
-    _admin: str = Depends(require_admin),
+    _access: str = Depends(page_access("protect_dashboard")),
 ) -> StreamingResponse:
     """Export all application data in a versioned JSON backup."""
     guests = db.execute(select(Guest).order_by(Guest.id.asc())).scalars().all()
@@ -814,7 +846,7 @@ async def import_json_backup(
     file: UploadFile = File(...),
     mode: str = Form(...),
     db: Session = Depends(get_db),
-    _admin: str = Depends(require_admin),
+    _access: str = Depends(page_access("protect_dashboard")),
 ) -> dict:
     """Import JSON backups while preserving arbitrary dynamic fields."""
     if not file.filename or Path(file.filename).suffix.lower() != ".json":
@@ -856,6 +888,14 @@ async def import_json_backup(
         raise HTTPException(status_code=400, detail="JSON must contain a guests array or be an array of guest records.")
     if settings_config is not None and not isinstance(settings_config, dict):
         raise HTTPException(status_code=400, detail="app_settings must be a JSON object.")
+
+    # Without a login, a backup may restore guests but never settings. Page protection is
+    # only ever changed from the Settings page, so an import keeps the current choices.
+    if _access != "admin":
+        settings_config = None
+    elif settings_config is not None:
+        current = get_settings(db)
+        settings_config = {**settings_config, **{key: current[key] for key in PROTECT_KEYS}}
 
     parsed = []
     seen_tokens = set()
@@ -991,7 +1031,7 @@ def edit_guest(
     token: str,
     payload: Dict[str, Any],
     db: Session = Depends(get_db),
-    _admin: str = Depends(require_admin),
+    _access: str = Depends(page_access("protect_dashboard")),
 ) -> GuestResponse:
     """Edit an existing dynamic entry without changing its QR or attendance history."""
     with _guest_lock:
@@ -1079,7 +1119,7 @@ def delete_guest(
     guest_id: int,
     token: str,
     db: Session = Depends(get_db),
-    _admin: str = Depends(require_admin),
+    _access: str = Depends(page_access("protect_dashboard")),
 ) -> dict:
     with _guest_lock:
         guest = get_guest_checked(db, guest_id, token)
