@@ -619,8 +619,7 @@ function applyAppConfig() {
             meta.className = "event-meta";
             const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
             if (cfg.event_date) {
-                const when = new Date(`${cfg.event_date}T00:00:00`);
-                const label = Number.isNaN(when.getTime()) ? cfg.event_date : when.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+                const label = formatDateValue(cfg.event_date, DATE_DEFAULT_FORMAT);
                 const span = document.createElement("span");
                 span.innerHTML = icon('<path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>');
                 span.append(label);
@@ -802,7 +801,7 @@ const DEFAULT_PLACEHOLDERS = {
     url: "Enter URL"
 };
 // Shown when a date field has no format chosen (and for the Event date in Settings).
-const DATE_DEFAULT_FORMAT = "DD-MM-YYYY";
+const DATE_DEFAULT_FORMAT = "DD-Month Name-YYYY";
 const MONTH_ABBREVIATIONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 function formatDateValue(value, format) {
     const text = String(value ?? "").trim();
@@ -1346,7 +1345,7 @@ function openCustomFieldModal(existingKey, onSaved) {
         });
         // The pattern box is a date-format picker for Date fields.
         overlay.querySelector("[data-pattern-label]").textContent = isDate ? "Date format" : "Custom validation pattern";
-        overlay.querySelector("[data-pattern-hint]").textContent = isDate ? "Pick a format below. Default: DD-MM-YYYY." : "Regular expression; leave blank for no custom pattern.";
+        overlay.querySelector("[data-pattern-hint]").textContent = isDate ? "Pick a format below. Default: DD-Month Name-YYYY." : "Regular expression; leave blank for no custom pattern.";
         overlay.querySelector("[data-preset-title]").textContent = isDate ? "Quick Select Date Formats" : "Quick Select Patterns";
         $("pattern").readOnly = isDate;
         // The Placeholder box starts with the type's default text and hints it as "e.g. <default>".
@@ -1636,7 +1635,7 @@ function updateSettingsPreview() {
     if (!form || !editor) return;
     const value = (key) => form.elements.namedItem(key).value.trim();
     const eventName = value("event_name") || "Your event name";
-    const date = value("event_date");
+    const date = formatDateValue(value("event_date"), DATE_DEFAULT_FORMAT);
     const location = value("event_location");
     const color = value("brand_color") || "#0b6fb8";
     const colorValue = document.getElementById("brandColorValue");
