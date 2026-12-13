@@ -201,7 +201,7 @@ Settings include:
 - Event name, organization, date, location, description, and logo image path/URL.
 - Theme and primary brand color.
 - Registration open/closed switch.
-- Additional custom registration fields (text, email, phone, number, dropdown, date, or checkbox), including required fields. A checkbox field has two text boxes: the text shown when the box is ticked (true) and when it is not (false). Its minimum and maximum length are set automatically from the shorter and longer of those two texts, and Placeholder, Help text, length limits and Custom validation pattern are hidden for it.
+- Additional custom registration fields (text, email, phone, number, dropdown, date, or checkbox), including required fields. A checkbox field has two text boxes: the text shown when the box is ticked (true) and when it is not (false). Its minimum and maximum length are set automatically from the shorter and longer of those two texts, and Placeholder, Help text, length limits and Custom validation pattern are hidden for it. The **Required** option is hidden too: a checkbox is never required and is always saved as `false` (unticked) unless the guest ticks it, which saves `true`. Guests that have no stored value for a checkbox are shown with the false text.
 - QR scanner sound and vibration feedback toggles.
 - Guest details popup toggle: when ON, a valid scan opens a popup with the guest's details and a cross close button at the bottom middle; when OFF the scanner works normally.
 
