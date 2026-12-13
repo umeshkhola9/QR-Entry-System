@@ -205,7 +205,8 @@ Settings include:
 2. Open **Settings**.
 3. Change the event information and registration/scanner options.
 4. Use **Add custom field** to collect extra participant information. Field keys should start with a lowercase letter and use only lowercase letters, numbers, and underscores (for example, `department`). Dropdown options are comma-separated.
-5. Click **Save settings**. New registrations will use the updated form and settings.
+5. To change the order of the fields, press and hold a field in **Registration fields** (or grab its grip handle on the left) and drag it up or down, then release. On a keyboard, focus the grip handle and press the Up / Down arrow keys.
+6. Click **Save settings**. New registrations will use the updated form and settings; the saved field order is used by the registration form, the dashboard Edit form and table columns, and the scanner guest details.
 
 Settings are persisted in the `app_settings` database table. The default event name is **Entry Desk**. Extra registration values are stored as JSON in each guest's `extra_data` field and included in JSON backups. Existing guest fields and records are retained. The backend enforces the registration-open switch and required custom fields; the UI alone is not relied on for these checks.
 
