@@ -2854,18 +2854,14 @@ listenForSystemTheme();
 function fitWindows() {
     const viewport = window.visualViewport;
     if (!viewport) return;
-    // Follow the visible area exactly. No zoom check: "desktop view" on a phone, and the browser's
-    // zoom-on-focus, change the scale while the keyboard is open.
+    // A window always fills the whole screen (CSS inset:0), so the page behind can never show
+    // through. Only if the browser lays the keyboard over the page (e.g. iOS) do we pad the
+    // bottom by the covered height; where the page itself resizes, this is 0.
+    const typing = document.activeElement?.matches?.("input:not([type=checkbox]):not([type=radio]), textarea");
+    const covered = document.documentElement.clientHeight - viewport.offsetTop - viewport.height;
+    const inset = typing && covered > 1 ? Math.round(covered) : 0;
     document.querySelectorAll(".auth-overlay, .guest-popup-overlay").forEach((page) => {
-        Object.assign(page.style, {
-            top: `${viewport.offsetTop}px`,
-            left: `${viewport.offsetLeft}px`,
-            width: `${viewport.width}px`,
-            height: `${viewport.height}px`,
-            right: "auto",
-            bottom: "auto"
-        });
-        page.style.setProperty("--win-width", `${viewport.width}px`);
+        page.style.paddingBottom = inset ? `${inset}px` : "";
     });
 }
 function revealFocusedField() {
