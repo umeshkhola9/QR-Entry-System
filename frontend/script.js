@@ -2173,6 +2173,32 @@ function hasFieldEntry(guest, key) {
     const value = guestFieldValue(guest, key);
     return value !== false && String(value ?? "").trim() !== "";
 }
+// Name column lock (desktop table only; phones show cards without a header row).
+// Locked by default; the choice is remembered in this browser.
+const NAME_LOCK_STORAGE_KEY = "entryDeskNameLocked";
+let isNameColumnLocked = true;
+try { isNameColumnLocked = localStorage.getItem(NAME_LOCK_STORAGE_KEY) !== "false"; } catch (error) { /* keep the default */ }
+
+function nameHeaderCell() {
+    const action = isNameColumnLocked ? "Unlock" : "Lock";
+    const shackle = isNameColumnLocked ? "M8 11V8a4 4 0 0 1 8 0v3" : "M8 11V8a4 4 0 0 1 7.7-1.5";
+    return `<th data-col="name"><span class="name-head">Name<button type="button" class="name-lock" data-name-lock aria-pressed="${isNameColumnLocked}" title="${action} the Name column"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="${shackle}"/></svg>${action}</button></span></th>`;
+}
+
+function applyNameColumnLock() {
+    document.getElementById("guestsTableHead")?.closest("table").classList.toggle("name-locked", isNameColumnLocked);
+}
+
+function toggleNameColumnLock() {
+    isNameColumnLocked = !isNameColumnLocked;
+    try { localStorage.setItem(NAME_LOCK_STORAGE_KEY, String(isNameColumnLocked)); } catch (error) { /* not remembered */ }
+    applyNameColumnLock();
+    const header = document.querySelector('#guestsTableHead th[data-col="name"]');
+    if (!header) return;
+    header.outerHTML = nameHeaderCell();
+    document.querySelector("[data-name-lock]").focus();
+}
+
 function renderGuests(guests, activeFilter) {
     const tableBody = document.getElementById("guestsTableBody");
     const tableHead = document.getElementById("guestsTableHead");
@@ -2193,7 +2219,7 @@ function renderGuests(guests, activeFilter) {
     // A field with no entry in any record gets no column (the Edit form still shows it).
     // All records are checked, so columns do not change while searching or filtering.
     ].filter(col => col.key === "name" || guests.some(guest => hasFieldEntry(guest, col.key)));
-    if (tableHead) tableHead.innerHTML = [...columns.map(col => `<th>${escapeHtml(col.label)}</th>`), "<th>Status</th>", "<th>QR</th>", "<th>Registered</th>", "<th>Entered</th>", "<th>Actions</th>"].join("");
+    if (tableHead) tableHead.innerHTML = [nameHeaderCell(), ...columns.slice(1).map(col => `<th>${escapeHtml(col.label)}</th>`), "<th>Status</th>", "<th>QR</th>", "<th>Registered</th>", "<th>Entered</th>", "<th>Actions</th>"].join("");
     const filteredGuests = guests.filter(guest => {
         const searchText = String(guestFieldValue(guest, adminSearchField) ?? "").toLowerCase();
         const matchesSearch = !searchValue || searchText.includes(searchValue);
@@ -2219,8 +2245,8 @@ function renderGuests(guests, activeFilter) {
 function renderGuestSkeleton(fields = [], rows = 5) {
     const tableHead = document.getElementById("guestsTableHead");
     const tableBody = document.getElementById("guestsTableBody");
-    const labels = ["Name", ...fields.map((field) => field.label || field.key)];
-    tableHead.innerHTML = [...labels, "Status", "QR", "Registered", "Entered", "Actions"].map((label) => `<th>${escapeHtml(label)}</th>`).join("");
+    const labels = fields.map((field) => field.label || field.key);
+    tableHead.innerHTML = nameHeaderCell() + [...labels, "Status", "QR", "Registered", "Entered", "Actions"].map((label) => `<th>${escapeHtml(label)}</th>`).join("");
     const cell = (col, modifier = "", extraClass = "") => `<td data-col="${col}"${extraClass ? ` class="${extraClass}"` : ""}><span class="skeleton ${modifier}"></span></td>`;
     const row = `<tr class="skeleton-row" aria-hidden="true">${[
         cell("name"),
@@ -2644,6 +2670,12 @@ function initAdminPage() {
             downloadJsonButton.textContent = "Export JSON";
         }
     });
+
+    // The header row is rebuilt on every render, so the click is delegated to the row.
+    document.getElementById("guestsTableHead").addEventListener("click", (event) => {
+        if (event.target.closest("[data-name-lock]")) toggleNameColumnLock();
+    });
+    applyNameColumnLock();
 
     setActiveFilterButton(activeFilter);
     loadGuests();

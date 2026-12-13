@@ -230,7 +230,17 @@ td[data-col="name"]{font-weight:600}
   th:last-child{z-index:2;box-shadow:-10px 0 10px -10px rgba(16,32,56,.22)}
   tbody tr:hover td[data-col="actions"]{background:var(--surface-2)}
   .empty-state{white-space:normal}
+  /* Lockable Name column: stays at the left edge while the table scrolls sideways. */
+  .name-locked th[data-col="name"],.name-locked td[data-col="name"]{position:sticky;left:0;box-shadow:10px 0 10px -10px rgba(16,32,56,.22)}
+  .name-locked th[data-col="name"]{z-index:2}
+  .name-locked td[data-col="name"]{background:var(--surface)}
+  .name-locked tbody tr:hover td[data-col="name"]{background:var(--surface-2)}
 }
+.name-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.name-lock{display:inline-flex;align-items:center;gap:5px;min-height:26px;margin:-5px 0;padding:0 9px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);color:var(--ink-2);font-size:.75rem;font-weight:600;cursor:pointer}
+.name-lock:hover{border-color:var(--brand);color:var(--brand)}
+.name-lock[aria-pressed="true"]{background:var(--brand-tint);border-color:transparent;color:var(--brand)}
+.name-lock svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .when{color:var(--ink-2);white-space:nowrap;font-size:.85rem}
 .badge{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:99px;font-size:.8rem;font-weight:600;white-space:nowrap}
 .badge::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
