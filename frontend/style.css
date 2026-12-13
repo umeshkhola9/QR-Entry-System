@@ -654,3 +654,10 @@ html.app-loading body::before{
 /* Dashboard Edit entry: a full-screen page that scrolls as a whole and grows with its fields. */
 .auth-overlay.edit-page{z-index:1200;display:block;padding:0;overflow-y:auto;overscroll-behavior:contain;background:var(--surface)}
 .edit-page>.auth-card{width:100%;max-width:720px;min-height:100%;margin:0 auto;border:0;border-radius:0;box-shadow:none;text-align:left;padding:calc(24px + env(safe-area-inset-top,0px)) 22px calc(24px + env(safe-area-inset-bottom,0px))}
+/* Edit entry: Cancel / Save stay docked at the bottom, directly above the keyboard. */
+.auth-overlay.edit-page{scroll-padding-bottom:88px}
+.edit-page>.auth-card{display:flex;flex-direction:column;padding-bottom:0}
+.edit-page .auth-form{flex:1;display:flex;flex-direction:column}
+.edit-page .page-actions.edit-actions{position:sticky;bottom:0;z-index:3;justify-content:flex-end;margin-top:auto;background:var(--surface);border-top:1px solid var(--line);padding:12px 0 calc(12px + env(safe-area-inset-bottom,0px))}
+@media (max-width:760px){.edit-page .page-actions.edit-actions{grid-template-columns:1fr 1fr}}
+.edit-page:has(input:not([type="checkbox"]):focus,textarea:focus) .page-actions.edit-actions{padding-bottom:12px}

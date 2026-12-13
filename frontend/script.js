@@ -2320,8 +2320,8 @@ function initDashboardPage() {
     editOverlay.innerHTML = `<section class="auth-card" role="dialog" aria-modal="true" aria-labelledby="editEntryTitle">
         <h2 id="editEntryTitle">Edit entry</h2><p>Update the entry details. QR code and check-in history will remain unchanged.</p>
         <form id="editEntryForm" class="auth-form"><div id="editEntryFields"></div>
-        <div class="page-actions" style="justify-content:flex-end;margin-top:18px"><button type="button" id="cancelEditEntry" class="btn">Cancel</button><button type="submit" id="saveEditEntry" class="btn btn--primary">Save changes</button></div>
-        <div id="editEntryError" class="inline-message" aria-live="polite"></div></form></section>`;
+        <div id="editEntryError" class="inline-message" aria-live="polite"></div>
+        <div class="page-actions edit-actions"><button type="button" id="cancelEditEntry" class="btn">Cancel</button><button type="submit" id="saveEditEntry" class="btn btn--primary">Save changes</button></div></form></section>`;
     document.body.appendChild(editOverlay);
     const editForm = editOverlay.querySelector("#editEntryForm");
     const editFieldsContainer = editOverlay.querySelector("#editEntryFields");
@@ -2390,6 +2390,9 @@ function initDashboardPage() {
     }
     window.visualViewport?.addEventListener("resize", fitEditPage);
     window.visualViewport?.addEventListener("scroll", fitEditPage);
+    // Some keyboards finish animating after the last resize event, so measure once more.
+    editOverlay.addEventListener("focusin", () => setTimeout(fitEditPage, 350));
+    editOverlay.addEventListener("focusout", () => setTimeout(fitEditPage, 350));
 
     let editSnapshot = "";
     let askingToSave = false;
