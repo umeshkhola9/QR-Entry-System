@@ -648,7 +648,7 @@ function applyAppConfig() {
         if (heading) heading.textContent = "Scan entry passes";
         if (description) description.textContent = `Checking in guests for ${cfg.event_name || "the event"}. Each pass works once.`;
     }
-    document.title = `${page === "notfound" ? "Page not found" : page === "settings" ? "Settings" : page === "scanner" ? "Scanner" : page === "admin" ? "Dashboard" : "Register"} · ${cfg.event_name || "Entry Desk"}`;
+    document.title = `${page === "notfound" ? "Page not found" : page === "settings" ? "Settings" : page === "scanner" ? "Scanner" : page === "dashboard" ? "Dashboard" : "Register"} · ${cfg.event_name || "Entry Desk"}`;
 }
 
 // Simple, clear email messages in place of the browser's technical ones.
@@ -2286,7 +2286,7 @@ function setActiveFilterButton(activeFilter) {
     });
 }
 
-function initAdminPage() {
+function initDashboardPage() {
     const message = document.getElementById("adminMessage");
     const guestSearch = document.getElementById("guestSearch");
     const refreshButton = document.getElementById("refreshGuests");
@@ -2699,8 +2699,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         initRegistrationPage();
     } else if (page === "scanner") {
         protectPage(initScannerPage);
-    } else if (page === "admin") {
-        protectPage(initAdminPage);
+    } else if (page === "dashboard") {
+        protectPage(initDashboardPage);
     } else if (page === "settings") {
         protectPage(initSettingsPage);
     }
