@@ -475,6 +475,16 @@ tbody tr:hover:has(.empty-state){background:transparent}
 .custom-field-row.custom-field-row--compact{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px}
 .custom-field-label{min-width:0;flex:1;font-weight:600;overflow-wrap:anywhere}
 .custom-field-actions{display:flex;gap:8px;flex-shrink:0}
+.custom-field-handle{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:34px;height:38px;margin:-4px 0 -4px -6px;padding:0;border:0;border-radius:var(--r-sm,8px);background:transparent;color:var(--ink-2);cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}
+.custom-field-handle svg{width:20px;height:20px;fill:currentColor;pointer-events:none}
+.custom-field-handle:hover{color:var(--ink);background:var(--line)}
+.custom-field-handle:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.custom-fields-editor .custom-field-row{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.custom-fields-editor.is-reordering{cursor:grabbing}
+.custom-fields-editor.is-reordering .custom-field-handle{cursor:grabbing}
+.custom-field-row.is-shifting{transition:transform .16s ease}
+.custom-field-row.is-dragging{position:relative;z-index:5;cursor:grabbing;border-color:var(--brand);background:var(--surface);box-shadow:0 12px 28px rgba(10,21,34,.22);transition:box-shadow .16s ease}
+.custom-field-row.is-dragging.is-settling{transition:transform .15s ease,box-shadow .16s ease}
 .cf-overlay{z-index:1200;padding:18px;overflow:auto}
 .cf-overlay--confirm{z-index:1300}
 .cf-card{width:min(680px,100%);max-height:calc(100vh - 36px);max-height:calc(100dvh - 36px);overflow:auto;text-align:left;outline:none}

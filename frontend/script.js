@@ -970,13 +970,19 @@ function customFieldEditorRow(field = {}) {
     const row = document.createElement("div");
     row.className = "custom-field-row custom-field-row--compact";
     row.dataset.fieldKey = field.key || "";
-    row.innerHTML = `<span class="custom-field-label"></span>
+    row.innerHTML = `<button type="button" class="custom-field-handle" data-drag-handle>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>
+        </button>
+        <span class="custom-field-label"></span>
         <div class="custom-field-actions">
             <button type="button" class="btn btn--sm" data-edit-field></button>
             <button type="button" class="btn btn--sm btn--danger" data-remove-field></button>
         </div>`;
     const label = field.label || field.key || "";
     row.querySelector(".custom-field-label").textContent = label;
+    const handle = row.querySelector("[data-drag-handle]");
+    handle.setAttribute("aria-label", `Reorder field ${label}. Press and hold to drag, or use the up and down arrow keys.`);
+    handle.title = "Drag to reorder";
     const edit = row.querySelector("[data-edit-field]");
     const remove = row.querySelector("[data-remove-field]");
     edit.textContent = "Edit"; edit.setAttribute("aria-label", `Edit field ${label}`);
@@ -998,6 +1004,217 @@ function stageCustomFields(mutate) {
     renderCustomFieldList();
     markSettingsDirty();
     updateSettingsPreview();
+}
+
+// Moves one field to `newIndex` in the staged list (page only, like every other
+// field change; nothing is saved until Save settings).
+function moveCustomField(key, newIndex) {
+    const from = customFieldsState.findIndex((field) => field.key === key);
+    if (from < 0 || newIndex < 0 || newIndex >= customFieldsState.length || newIndex === from) return false;
+    stageCustomFields((list) => {
+        const [moved] = list.splice(from, 1);
+        list.splice(newIndex, 0, moved);
+        return list;
+    });
+    return true;
+}
+
+// Drag-to-reorder for the Settings field list. Press and hold a row (or grab its
+// grip handle) and drag up or down; release to drop. Other rows slide aside with
+// transforms while dragging, and the new order is committed once on drop through
+// `moveCustomField`. Arrow Up / Down on the focused grip handle also moves a field.
+const DRAG_HOLD_MS = 320;
+const DRAG_HOLD_MS_MOUSE = 180;
+const DRAG_CANCEL_DISTANCE = 8;
+
+function initCustomFieldReorder(editor, announce) {
+    let pending = null; // press seen, hold timer running
+    let drag = null;    // drag in progress
+    let scrollFrame = 0;
+
+    const rowsOf = () => Array.from(editor.querySelectorAll(":scope > .custom-field-row"));
+    const pageY = (clientY) => clientY + window.scrollY;
+
+    function clearPending() {
+        if (!pending) return;
+        clearTimeout(pending.timer);
+        pending = null;
+    }
+
+    function startDrag(row, pointerId, clientY) {
+        const rows = rowsOf();
+        const index = rows.indexOf(row);
+        if (index < 0 || rows.length < 2) return;
+        const rects = rows.map((item) => {
+            const rect = item.getBoundingClientRect();
+            return { top: rect.top + window.scrollY, height: rect.height };
+        });
+        const gap = parseFloat(getComputedStyle(editor).rowGap) || 0;
+        drag = { row, rows, rects, index, target: index, gap, pointerId, startY: pageY(clientY), lastClientY: clientY };
+        editor.classList.add("is-reordering");
+        row.classList.add("is-dragging");
+        rows.forEach((item) => { if (item !== row) item.classList.add("is-shifting"); });
+        if (navigator.vibrate) { try { navigator.vibrate(12); } catch (error) { /* ignored */ } }
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    }
+
+    function updateDrag() {
+        if (!drag) return;
+        const { row, rows, rects, index, gap } = drag;
+        const dy = pageY(drag.lastClientY) - drag.startY;
+        // Keep the dragged row inside the list's vertical range.
+        const minDy = rects[0].top - rects[index].top;
+        const maxDy = rects[rows.length - 1].top + rects[rows.length - 1].height - rects[index].top - rects[index].height;
+        const clamped = Math.max(minDy, Math.min(maxDy, dy));
+        row.style.transform = `translateY(${clamped}px)`;
+        const center = rects[index].top + rects[index].height / 2 + clamped;
+        let target = 0;
+        rects.forEach((rect, i) => { if (i !== index && rect.top + rect.height / 2 < center) target += 1; });
+        drag.target = target;
+        const shift = rects[index].height + gap;
+        rows.forEach((item, i) => {
+            if (i === index) return;
+            let offset = 0;
+            if (target > index && i > index && i <= target) offset = -shift;
+            else if (target < index && i >= target && i < index) offset = shift;
+            item.style.transform = offset ? `translateY(${offset}px)` : "";
+        });
+    }
+
+    function autoScroll() {
+        scrollFrame = 0;
+        if (!drag) return;
+        const edge = 70;
+        const y = drag.lastClientY;
+        let speed = 0;
+        if (y < edge) speed = -Math.ceil((edge - Math.max(y, 0)) / 5);
+        else if (y > window.innerHeight - edge) speed = Math.ceil((Math.min(y, window.innerHeight) - (window.innerHeight - edge)) / 5);
+        if (speed) {
+            window.scrollBy(0, speed);
+            updateDrag();
+        }
+        scrollFrame = requestAnimationFrame(autoScroll);
+    }
+
+    function cleanup() {
+        if (scrollFrame) cancelAnimationFrame(scrollFrame);
+        scrollFrame = 0;
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onUp);
+        document.removeEventListener("pointercancel", onCancel);
+        document.removeEventListener("keydown", onKey, true);
+        editor.classList.remove("is-reordering");
+        editor.querySelectorAll(".custom-field-row").forEach((item) => {
+            item.classList.remove("is-dragging", "is-shifting", "is-settling");
+            item.style.transform = "";
+        });
+        drag = null;
+    }
+
+    function onMove(event) {
+        if (pending && event.pointerId === pending.pointerId) {
+            if (Math.hypot(event.clientX - pending.x, event.clientY - pending.y) > DRAG_CANCEL_DISTANCE) {
+                // Moved before the hold finished: let the page scroll / select as usual.
+                clearPending();
+                document.removeEventListener("pointermove", onMove);
+                document.removeEventListener("pointerup", onUp);
+                document.removeEventListener("pointercancel", onCancel);
+            }
+            return;
+        }
+        if (!drag || event.pointerId !== drag.pointerId) return;
+        event.preventDefault();
+        drag.lastClientY = event.clientY;
+        updateDrag();
+        if (!scrollFrame) scrollFrame = requestAnimationFrame(autoScroll);
+    }
+
+    function onUp(event) {
+        if (pending && event.pointerId === pending.pointerId) {
+            clearPending();
+            cleanup();
+            return;
+        }
+        if (!drag || event.pointerId !== drag.pointerId) return;
+        const { row, rows, rects, index, target, gap } = drag;
+        const key = row.dataset.fieldKey;
+        if (scrollFrame) { cancelAnimationFrame(scrollFrame); scrollFrame = 0; }
+        // Settle the dragged row into its slot, then commit the new order.
+        let finalOffset = 0;
+        if (target > index) for (let i = index + 1; i <= target; i += 1) finalOffset += rects[i].height + gap;
+        else if (target < index) for (let i = target; i < index; i += 1) finalOffset -= rects[i].height + gap;
+        row.classList.add("is-settling");
+        row.style.transform = `translateY(${finalOffset}px)`;
+        const moved = target !== index;
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onUp);
+        document.removeEventListener("pointercancel", onCancel);
+        document.removeEventListener("keydown", onKey, true);
+        setTimeout(() => {
+            cleanup();
+            if (moved && moveCustomField(key, target)) announce("Field order changed. Click Save settings to apply it to every form.");
+        }, 160);
+        void rows;
+    }
+
+    function onCancel(event) {
+        if (pending && event.pointerId === pending.pointerId) { clearPending(); cleanup(); return; }
+        if (drag && event.pointerId === drag.pointerId) cleanup();
+    }
+
+    function onKey(event) {
+        if (event.key === "Escape" && drag) { event.preventDefault(); cleanup(); }
+    }
+
+    editor.addEventListener("pointerdown", (event) => {
+        if (drag || pending) return;
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        const row = event.target.closest(".custom-field-row");
+        if (!row || !editor.contains(row)) return;
+        const onHandle = Boolean(event.target.closest("[data-drag-handle]"));
+        if (!onHandle && event.target.closest("button, a, input, select, textarea")) return;
+        if (rowsOf().length < 2) return;
+        document.addEventListener("pointermove", onMove);
+        document.addEventListener("pointerup", onUp);
+        document.addEventListener("pointercancel", onCancel);
+        document.addEventListener("keydown", onKey, true);
+        const begin = () => {
+            pending = null;
+            startDrag(row, event.pointerId, event.clientY);
+        };
+        if (onHandle) {
+            event.preventDefault();
+            begin();
+            drag.lastClientY = event.clientY;
+            return;
+        }
+        pending = {
+            pointerId: event.pointerId, x: event.clientX, y: event.clientY,
+            timer: setTimeout(() => {
+                begin();
+                if (drag) drag.lastClientY = pending ? pending.y : event.clientY;
+            }, event.pointerType === "mouse" ? DRAG_HOLD_MS_MOUSE : DRAG_HOLD_MS),
+        };
+    });
+
+    // While a drag is active, stop touch scrolling and the long-press menu.
+    document.addEventListener("touchmove", (event) => { if (drag && event.cancelable) event.preventDefault(); }, { passive: false });
+    editor.addEventListener("contextmenu", (event) => { if (drag || pending) event.preventDefault(); });
+    editor.addEventListener("selectstart", (event) => { if (drag || pending) event.preventDefault(); });
+
+    // Keyboard: Arrow Up / Down on a focused grip handle moves the field.
+    editor.addEventListener("keydown", (event) => {
+        const handle = event.target.closest("[data-drag-handle]");
+        if (!handle || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+        event.preventDefault();
+        const key = handle.closest(".custom-field-row").dataset.fieldKey;
+        const index = customFieldsState.findIndex((field) => field.key === key);
+        if (moveCustomField(key, index + (event.key === "ArrowUp" ? -1 : 1))) {
+            const again = Array.from(editor.querySelectorAll(".custom-field-row")).find((item) => item.dataset.fieldKey === key);
+            if (again) again.querySelector("[data-drag-handle]").focus();
+            announce("Field order changed. Click Save settings to apply it to every form.");
+        }
+    });
 }
 
 // Create / edit popup. `existingKey` is null when creating a new field.
@@ -1496,6 +1713,7 @@ async function initSettingsPage() {
         }
         openCustomFieldModal(null, (text) => showFieldNotice(text, "success"));
     });
+    initCustomFieldReorder(editor, (text) => showFieldNotice(text, "info"));
     editor.addEventListener("click", (event) => {
         const row = event.target.closest(".custom-field-row");
         if (!row || !editor.contains(row)) return;
