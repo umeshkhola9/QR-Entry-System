@@ -1707,10 +1707,22 @@ async function initSettingsPage() {
     const saveButton = document.getElementById("saveSettingsButton");
     initSettingsAccordion();
     enhanceDateInput(form.elements.namedItem("event_date"), DATE_DEFAULT_FORMAT);
+    const layout = document.querySelector(".settings-layout");
+    const discardButton = document.getElementById("discardSettingsButton");
+    const setSettingsLoading = (isLoading) => {
+        setSkeleton(layout, isLoading);
+        // inert stops typing into fields that the response is about to overwrite.
+        form.querySelectorAll(".settings-accordion-content").forEach((content) => { content.inert = isLoading; });
+        saveButton.disabled = isLoading;
+        discardButton.disabled = isLoading;
+    };
+    setSettingsLoading(true);
     try {
         const config = await parseJsonResponse(await authFetch("/api/settings", { cache: "no-store" }));
         populateSettingsForm(form, editor, config);
+        setSettingsLoading(false);
     } catch (error) {
+        setSettingsLoading(false);
         notify(message, `Could not load settings: ${error.message}`, "error");
         saveButton.disabled = true;
         return;
@@ -1810,6 +1822,10 @@ function initRegistrationPage() {
     const qrImage = document.getElementById("qrImage");
     const downloadButton = document.getElementById("downloadQrButton");
 
+    const qrBox = qrImage.closest(".qr-box");
+    qrImage.addEventListener("load", () => setSkeleton(qrBox, false));
+    qrImage.addEventListener("error", () => setSkeleton(qrBox, false));
+
     const ticketFields = { name: "ticketName" };
     function showTicketDetails(values) {
         Object.entries(ticketFields).forEach(([key, id]) => {
@@ -1825,6 +1841,7 @@ function initRegistrationPage() {
         if (resultCard.dataset.state === "issued") {
             resultCard.dataset.state = "empty";
             qrImage.removeAttribute("src");
+            setSkeleton(qrBox, false);
             setMessage(message, "");
         }
         showTicketDetails(Object.fromEntries(new FormData(form).entries()));
@@ -1834,6 +1851,10 @@ function initRegistrationPage() {
         event.preventDefault();
         setMessage(message, "Issuing pass…");
         setButtonLoading(submitButton, true, "Issuing pass…");
+        // Clear any previous pass so the skeleton, not an old QR, is shown while waiting.
+        resultCard.dataset.state = "empty";
+        qrImage.removeAttribute("src");
+        setSkeleton(qrBox, true);
 
         const formData = new FormData(form);
         const rawPayload = Object.fromEntries(formData.entries());
@@ -1863,6 +1884,7 @@ function initRegistrationPage() {
                 resultCard.scrollIntoView({ behavior: "smooth", block: "start" });
             }
         } catch (error) {
+            setSkeleton(qrBox, false);
             notify(message, error.message, "error");
         } finally {
             setButtonLoading(submitButton, false);
@@ -2050,6 +2072,8 @@ function initScannerPage() {
         if (scannerBusy) return;
 
         scannerBusy = true;
+        const viewport = document.getElementById("scannerViewport");
+        setSkeleton(viewport, true);
         setSwitchButtonState(scannerActive ? "Switching..." : "Starting...", true);
 
         try {
@@ -2088,6 +2112,7 @@ function initScannerPage() {
             throw error;
         } finally {
             scannerBusy = false;
+            setSkeleton(viewport, false);
             setSwitchButtonState("Switch camera", false);
         }
     }
@@ -2127,6 +2152,7 @@ function initScannerPage() {
         }
     });
 
+    setSkeleton(document.getElementById("scannerViewport"), true); // covers the library download too
     waitForScannerLibrary();
 }
 
@@ -2184,8 +2210,34 @@ function renderGuests(guests, activeFilter) {
         const qrUrl = buildGuestQrUrl(guest);
         const action = guest.is_used ? `<button type="button" class="btn btn--sm" data-reset-entry="${guest.id}">Undo</button>` : `<button type="button" class="btn btn--sm btn--tint" data-manual-entry="${guest.id}">Enter</button>`;
         const dynamicCells = columns.map(col => `<td data-col="${col.key === "name" ? "name" : "field"}" data-label="${escapeHtml(col.label)}">${escapeHtml(col.type === "tel" ? formatPhoneWithCountryCode(guestFieldValue(guest, col.key)) : (col.type === "date" ? formatDateValue(guestFieldValue(guest, col.key), col.pattern) : (col.type === "checkbox" && typeof guestFieldValue(guest, col.key) === "boolean" ? checkboxText(col, guestFieldValue(guest, col.key)) : (guestFieldValue(guest, col.key) ?? "")))) || "—"}</td>`).join("");
-        return `<tr>${dynamicCells}<td data-col="status"><span class="badge ${guest.is_used ? "used" : "not-used"}">${guest.is_used ? "Entered" : "Not entered"}</span></td><td data-col="qr"><a class="qr-thumb-link" href="${qrUrl}" target="_blank" rel="noopener"><img class="qr-thumb" src="${qrUrl}" alt="QR code for ${escapeHtml(guest.name)}"></a></td><td class="when" data-col="when" data-label="Registered">${escapeHtml(formatDate(guest.created_at))}</td><td class="when when--entered" data-col="when" data-label="Entered">${escapeHtml(formatDate(guest.entry_at))}</td><td data-col="actions"><div class="row-actions">${action}<button type="button" class="btn btn--sm" data-edit-guest="${guest.id}" title="Edit entry">Edit</button><button type="button" class="btn btn--sm btn--icon" title="Send pass on WhatsApp" aria-label="Send pass to ${escapeHtml(guest.name)} on WhatsApp" data-share-guest="${escapeHtml(JSON.stringify(guest))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4 10 14M21 4l-6.5 17-3.5-7-7-3.5z"/></svg></button><button type="button" class="btn btn--sm btn--icon btn--danger" title="Delete guest" aria-label="Delete ${escapeHtml(guest.name)}" data-delete-guest="${guest.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg></button></div></td></tr>`;
+        return `<tr>${dynamicCells}<td data-col="status"><span class="badge ${guest.is_used ? "used" : "not-used"}">${guest.is_used ? "Entered" : "Not entered"}</span></td><td data-col="qr"><a class="qr-thumb-link" href="${qrUrl}" target="_blank" rel="noopener"><img class="qr-thumb is-pending" src="${qrUrl}" alt="QR code for ${escapeHtml(guest.name)}"></a></td><td class="when" data-col="when" data-label="Registered">${escapeHtml(formatDate(guest.created_at))}</td><td class="when when--entered" data-col="when" data-label="Entered">${escapeHtml(formatDate(guest.entry_at))}</td><td data-col="actions"><div class="row-actions">${action}<button type="button" class="btn btn--sm" data-edit-guest="${guest.id}" title="Edit entry">Edit</button><button type="button" class="btn btn--sm btn--icon" title="Send pass on WhatsApp" aria-label="Send pass to ${escapeHtml(guest.name)} on WhatsApp" data-share-guest="${escapeHtml(JSON.stringify(guest))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4 10 14M21 4l-6.5 17-3.5-7-7-3.5z"/></svg></button><button type="button" class="btn btn--sm btn--icon btn--danger" title="Delete guest" aria-label="Delete ${escapeHtml(guest.name)}" data-delete-guest="${guest.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg></button></div></td></tr>`;
     }).join("");
+}
+
+// Placeholder rows shown while /guests is loading. They reuse the real cells' data-col values, so the
+// desktop table and the phone cards keep the same shape when the data arrives.
+function renderGuestSkeleton(fields = [], rows = 5) {
+    const tableHead = document.getElementById("guestsTableHead");
+    const tableBody = document.getElementById("guestsTableBody");
+    const labels = ["Name", ...fields.map((field) => field.label || field.key)];
+    tableHead.innerHTML = [...labels, "Status", "QR", "Registered", "Entered", "Actions"].map((label) => `<th>${escapeHtml(label)}</th>`).join("");
+    const cell = (col, modifier = "", extraClass = "") => `<td data-col="${col}"${extraClass ? ` class="${extraClass}"` : ""}><span class="skeleton ${modifier}"></span></td>`;
+    const row = `<tr class="skeleton-row" aria-hidden="true">${[
+        cell("name"),
+        ...fields.map(() => cell("field")),
+        cell("status", "skeleton--pill"),
+        cell("qr", "skeleton--square"),
+        cell("when"),
+        cell("when", "", "when--entered"),
+        cell("actions", "skeleton--actions"),
+    ].join("")}</tr>`;
+    tableBody.innerHTML = row.repeat(rows);
+}
+
+function setSkeleton(element, isLoading) {
+    if (!element) return;
+    element.classList.toggle("is-skeleton", isLoading);
+    element.setAttribute("aria-busy", String(isLoading));
 }
 
 function updateAdminStats(guests) {
@@ -2216,6 +2268,13 @@ function initAdminPage() {
     const filterButtons = document.querySelectorAll(".filter-chip");
     let guests = [];
     let activeFilter = "all";
+    let hasLoaded = false;
+    let showingSkeleton = false;
+    // Image load/error events don't bubble, so listen in the capture phase.
+    const settleThumb = (event) => event.target.classList?.remove("is-pending");
+    tableBody.addEventListener("load", settleThumb, true);
+    tableBody.addEventListener("error", settleThumb, true);
+    const summary = document.querySelector(".summary");
 
     // Build the edit form from the configured dynamic fields plus any fields
     // that arrived through a JSON data import.
@@ -2314,9 +2373,16 @@ function initAdminPage() {
         }
     });
 
-    async function loadGuests(successMessage = null) {
+    // The skeleton is shown on the first load and on Refresh; reloads after edit, delete or
+    // import keep the current table on screen.
+    async function loadGuests(successMessage = null, withSkeleton = !hasLoaded) {
         setMessage(message, "Loading guests…");
         refreshButton.disabled = true;
+        if (withSkeleton) {
+            showingSkeleton = true;
+            setSkeleton(summary, true);
+            renderGuestSkeleton(hasLoaded ? adminFields : (appConfig?.custom_fields || []));
+        }
 
         try {
             const [guestData, publicConfig] = await Promise.all([
@@ -2324,6 +2390,8 @@ function initAdminPage() {
                 fetch("/public-config", { cache: "no-store" }).then(parseJsonResponse)
             ]);
             guests = guestData;
+            hasLoaded = true;
+            showingSkeleton = false;
             adminFields = publicConfig.custom_fields || [];
             adminSearchField = publicConfig.search_field || (adminFields.find(f => f.unique)?.key || "name");
             // Do not search by a field that is hidden because it has no entries.
@@ -2336,10 +2404,12 @@ function initAdminPage() {
             setMessage(message, successMessage || `${guests.length} ${guests.length === 1 ? "guest" : "guests"} registered.`, "success");
             if (successMessage) showToast("success", successMessage);
         } catch (error) {
+            showingSkeleton = false;
             tableBody.innerHTML =
                 '<tr><td colspan="7" class="empty-state">Couldn\'t load the guest list. Check your connection, then tap Refresh.</td></tr>';
             notify(message, error.message, "error");
         } finally {
+            setSkeleton(summary, false);
             refreshButton.disabled = false;
         }
     }
@@ -2480,17 +2550,17 @@ function initAdminPage() {
         }
     });
 
-    guestSearch.addEventListener("input", () => renderGuests(guests, activeFilter));
+    guestSearch.addEventListener("input", () => { if (!showingSkeleton) renderGuests(guests, activeFilter); });
 
     filterButtons.forEach((button) => {
         button.addEventListener("click", () => {
             activeFilter = button.dataset.filter;
             setActiveFilterButton(activeFilter);
-            renderGuests(guests, activeFilter);
+            if (!showingSkeleton) renderGuests(guests, activeFilter);
         });
     });
 
-    refreshButton.addEventListener("click", () => loadGuests("Guest list refreshed."));
+    refreshButton.addEventListener("click", () => loadGuests("Guest list refreshed.", true));
 
     const importJsonButton = document.getElementById("importJsonButton");
     const importJsonInput = document.getElementById("importJsonInput");

@@ -6,8 +6,6 @@
    Everything else is a quiet blue-grey so the pass and the scan verdict are
    the only loud things on screen.
    ========================================================================== */
-/* Set by the server on every page it serves and removed by script.js once the saved settings are applied (revealApp). */
-html.app-loading body{visibility:hidden}
 :root{
   --ink:#17233a; --ink-2:#5a6780; --paper:#edf1f6; --surface:#fff; --surface-2:#f5f8fb;
   --line:#d9e1eb; --line-strong:#c2cddb;
@@ -571,3 +569,74 @@ html[data-theme="dark"] .toast--error .toast__icon{color:var(--bad)}
 .guest-popup-close:hover{background:var(--surface-2)}
 .guest-popup-close:active{transform:translateX(-50%) scale(.94)}
 .guest-popup-close svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+
+/* ---------- Skeleton loading ---------- */
+:root{--sk:var(--line);--sk-hi:color-mix(in srgb,var(--line) 40%,var(--surface))}
+@keyframes shimmer{from{background-position:200% 0}to{background-position:0 0}}
+
+/* Page boot: the server sets html.app-loading; revealApp() removes it. The real content stays hidden
+   behind a drawn outline of an app bar, page heading and two panels. */
+html.app-loading body{visibility:hidden}
+html.app-loading body::before{
+  --x:max(16px,calc((100vw - 1160px) / 2));
+  --w:calc(100vw - 2 * var(--x));
+  content:"";visibility:visible;position:fixed;inset:0;z-index:3000;
+  background:
+    linear-gradient(var(--sk),var(--sk)) var(--x) 16px/160px 32px,
+    linear-gradient(var(--surface),var(--surface)) 0 0/100% 64px,
+    linear-gradient(var(--sk),var(--sk)) var(--x) 100px/min(280px,var(--w)) 34px,
+    linear-gradient(var(--sk),var(--sk)) var(--x) 148px/min(460px,var(--w)) 14px,
+    linear-gradient(var(--sk),var(--sk)) var(--x) 190px/var(--w) 180px,
+    linear-gradient(var(--sk),var(--sk)) var(--x) 390px/var(--w) 180px,
+    var(--paper);
+  background-repeat:no-repeat;
+  animation:skeleton-pulse 1.4s ease-in-out infinite;
+}
+@keyframes skeleton-pulse{50%{opacity:.6}}
+
+/* Shared shimmer block */
+.skeleton,
+.is-skeleton .summary-item strong,
+.is-skeleton #statPercent,
+.settings-layout.is-skeleton .aside-card h2#summaryEventName,
+.settings-layout.is-skeleton #summaryEventMeta,
+.settings-layout.is-skeleton .summary-line strong,
+.settings-layout.is-skeleton .count-pill,
+.settings-layout.is-skeleton .settings-accordion-content :is(input:not([type="checkbox"]):not([type="color"]),select,textarea,.color-control,.setting-toggle){
+  background:linear-gradient(90deg,var(--sk) 25%,var(--sk-hi) 50%,var(--sk) 75%) 0 0/200% 100%;
+  animation:shimmer 1.4s linear infinite;
+  border-radius:8px;
+  color:transparent!important;
+}
+.skeleton{display:block;height:14px;width:var(--sk-w,70%);max-width:100%}
+.skeleton--pill{height:24px;width:92px;border-radius:99px}
+.skeleton--square{width:52px;height:52px}
+.skeleton--actions{height:38px;width:220px;margin-left:auto}
+.skeleton-row{pointer-events:none}
+
+/* Dashboard stats */
+.is-skeleton .summary-item strong,.is-skeleton #statPercent{width:3ch;user-select:none}
+
+/* Settings: hide placeholders and child content while values are on the way */
+.settings-layout.is-skeleton .settings-accordion-content :is(input,textarea)::placeholder{color:transparent}
+.settings-layout.is-skeleton .settings-accordion-content :is(.color-control,.setting-toggle)>*{visibility:hidden}
+.settings-layout.is-skeleton .summary-line strong{min-width:3ch}
+.settings-layout.is-skeleton .settings-accordion-content .date-input::after{display:none}
+
+/* Overlay skeleton for the QR box and the camera view */
+.qr-box.is-skeleton,.scanner-viewport.is-skeleton{position:relative}
+.qr-box.is-skeleton>*{visibility:hidden}
+.qr-box.is-skeleton::after,.scanner-viewport.is-skeleton::after{
+  content:"";position:absolute;inset:10px;border-radius:var(--r-sm);pointer-events:none;z-index:2;
+  background:linear-gradient(90deg,var(--sk) 25%,var(--sk-hi) 50%,var(--sk) 75%) 0 0/200% 100%;
+  animation:shimmer 1.4s linear infinite;
+}
+/* The camera view is dark in both themes, so its shimmer is too. */
+.scanner-viewport.is-skeleton::after{inset:0;border-radius:0;background-image:linear-gradient(90deg,#08121e 25%,#173049 50%,#08121e 75%)}
+.qr-thumb.is-pending{background:linear-gradient(90deg,#d9e1eb 25%,#f5f8fb 50%,#d9e1eb 75%) 0 0/200% 100%;animation:shimmer 1.4s linear infinite;color:transparent}
+
+@media (max-width:720px){
+  html.app-loading body::before{--x:16px}
+  .skeleton-row td[data-col="status"] .skeleton{width:92px}
+  .skeleton-row .skeleton--actions{width:100%}
+}
