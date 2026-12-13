@@ -6,6 +6,8 @@
    Everything else is a quiet blue-grey so the pass and the scan verdict are
    the only loud things on screen.
    ========================================================================== */
+/* Set by the server on every page it serves and removed by script.js once the saved settings are applied (revealApp). */
+html.app-loading body{visibility:hidden}
 :root{
   --ink:#17233a; --ink-2:#5a6780; --paper:#edf1f6; --surface:#fff; --surface-2:#f5f8fb;
   --line:#d9e1eb; --line-strong:#c2cddb;

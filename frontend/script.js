@@ -531,6 +531,13 @@ function protectPage(onAuthorized) {
 
 let appConfig = null;
 
+// The server marks a freshly served page with `html.app-loading` (see `render_page` in main.py) so the
+// built-in defaults are never painted while this script is still downloading. Called as soon as the
+// settings have been applied; a timer in the page's head removes the class too if this never runs.
+function revealApp() {
+    document.documentElement.classList.remove("app-loading");
+}
+
 async function loadPublicConfig() {
     // Apply the last known settings synchronously first. This prevents the
     // default event name, description, logo, and theme from flashing on refresh.
@@ -541,6 +548,7 @@ async function loadPublicConfig() {
             if (parsed && typeof parsed === "object") {
                 appConfig = parsed;
                 applyAppConfig();
+                revealApp();
             }
         }
     } catch (error) {
@@ -567,6 +575,7 @@ async function loadPublicConfig() {
         console.warn("Could not refresh event settings; using cached settings or page defaults.", error);
     }
     applyAppConfig();
+    revealApp();
 }
 
 // Sets the event's brand colour. Hover/tint shades are derived in CSS, and the
