@@ -494,7 +494,7 @@ tbody tr:hover:has(.empty-state){background:transparent}
 .custom-field-handle svg{width:20px;height:20px;fill:currentColor;pointer-events:none}
 .custom-field-handle:hover{color:var(--ink);background:var(--line)}
 .custom-field-handle:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
-.custom-fields-editor .custom-field-row{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.custom-fields-editor.is-reordering .custom-field-row{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .custom-fields-editor.is-reordering{cursor:grabbing}
 .custom-fields-editor.is-reordering .custom-field-handle{cursor:grabbing}
 .custom-field-row.is-shifting{transition:transform .16s ease}

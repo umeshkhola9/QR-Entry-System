@@ -1000,7 +1000,7 @@ function customFieldEditorRow(field = {}) {
     const label = field.label || field.key || "";
     row.querySelector(".custom-field-label").textContent = label;
     const handle = row.querySelector("[data-drag-handle]");
-    handle.setAttribute("aria-label", `Reorder field ${label}. Press and hold to drag, or use the up and down arrow keys.`);
+    handle.setAttribute("aria-label", `Reorder field ${label}. Drag to move it, or use the up and down arrow keys.`);
     handle.title = "Drag to reorder";
     const edit = row.querySelector("[data-edit-field]");
     const remove = row.querySelector("[data-remove-field]");
@@ -1038,27 +1038,16 @@ function moveCustomField(key, newIndex) {
     return true;
 }
 
-// Drag-to-reorder for the Settings field list. Press and hold a row (or grab its
-// grip handle) and drag up or down; release to drop. Other rows slide aside with
-// transforms while dragging, and the new order is committed once on drop through
-// `moveCustomField`. Arrow Up / Down on the focused grip handle also moves a field.
-const DRAG_HOLD_MS = 320;
-const DRAG_HOLD_MS_MOUSE = 180;
-const DRAG_CANCEL_DISTANCE = 8;
-
+// Drag-to-reorder for the Settings field list. Drag a row by its grip handle (the dots) and
+// release to drop. Other rows slide aside with transforms while dragging, and the new order is
+// committed once on drop through `moveCustomField`. Arrow Up / Down on the focused grip handle
+// also moves a field.
 function initCustomFieldReorder(editor, announce) {
-    let pending = null; // press seen, hold timer running
     let drag = null;    // drag in progress
     let scrollFrame = 0;
 
     const rowsOf = () => Array.from(editor.querySelectorAll(":scope > .custom-field-row"));
     const pageY = (clientY) => clientY + window.scrollY;
-
-    function clearPending() {
-        if (!pending) return;
-        clearTimeout(pending.timer);
-        pending = null;
-    }
 
     function startDrag(row, pointerId, clientY) {
         const rows = rowsOf();
@@ -1131,16 +1120,6 @@ function initCustomFieldReorder(editor, announce) {
     }
 
     function onMove(event) {
-        if (pending && event.pointerId === pending.pointerId) {
-            if (Math.hypot(event.clientX - pending.x, event.clientY - pending.y) > DRAG_CANCEL_DISTANCE) {
-                // Moved before the hold finished: let the page scroll / select as usual.
-                clearPending();
-                document.removeEventListener("pointermove", onMove);
-                document.removeEventListener("pointerup", onUp);
-                document.removeEventListener("pointercancel", onCancel);
-            }
-            return;
-        }
         if (!drag || event.pointerId !== drag.pointerId) return;
         event.preventDefault();
         drag.lastClientY = event.clientY;
@@ -1149,11 +1128,6 @@ function initCustomFieldReorder(editor, announce) {
     }
 
     function onUp(event) {
-        if (pending && event.pointerId === pending.pointerId) {
-            clearPending();
-            cleanup();
-            return;
-        }
         if (!drag || event.pointerId !== drag.pointerId) return;
         const { row, rows, rects, index, target, gap } = drag;
         const key = row.dataset.fieldKey;
@@ -1177,7 +1151,6 @@ function initCustomFieldReorder(editor, announce) {
     }
 
     function onCancel(event) {
-        if (pending && event.pointerId === pending.pointerId) { clearPending(); cleanup(); return; }
         if (drag && event.pointerId === drag.pointerId) cleanup();
     }
 
@@ -1186,40 +1159,24 @@ function initCustomFieldReorder(editor, announce) {
     }
 
     editor.addEventListener("pointerdown", (event) => {
-        if (drag || pending) return;
+        if (drag) return;
         if (event.pointerType === "mouse" && event.button !== 0) return;
-        const row = event.target.closest(".custom-field-row");
-        if (!row || !editor.contains(row)) return;
-        const onHandle = Boolean(event.target.closest("[data-drag-handle]"));
-        if (!onHandle && event.target.closest("button, a, input, select, textarea")) return;
-        if (rowsOf().length < 2) return;
+        // Dragging starts only from the grip handle (the dots).
+        const handle = event.target.closest("[data-drag-handle]");
+        const row = handle?.closest(".custom-field-row");
+        if (!row || !editor.contains(row) || rowsOf().length < 2) return;
         document.addEventListener("pointermove", onMove);
         document.addEventListener("pointerup", onUp);
         document.addEventListener("pointercancel", onCancel);
         document.addEventListener("keydown", onKey, true);
-        const begin = () => {
-            pending = null;
-            startDrag(row, event.pointerId, event.clientY);
-        };
-        if (onHandle) {
-            event.preventDefault();
-            begin();
-            drag.lastClientY = event.clientY;
-            return;
-        }
-        pending = {
-            pointerId: event.pointerId, x: event.clientX, y: event.clientY,
-            timer: setTimeout(() => {
-                begin();
-                if (drag) drag.lastClientY = pending ? pending.y : event.clientY;
-            }, event.pointerType === "mouse" ? DRAG_HOLD_MS_MOUSE : DRAG_HOLD_MS),
-        };
+        event.preventDefault();
+        startDrag(row, event.pointerId, event.clientY);
     });
 
     // While a drag is active, stop touch scrolling and the long-press menu.
     document.addEventListener("touchmove", (event) => { if (drag && event.cancelable) event.preventDefault(); }, { passive: false });
-    editor.addEventListener("contextmenu", (event) => { if (drag || pending) event.preventDefault(); });
-    editor.addEventListener("selectstart", (event) => { if (drag || pending) event.preventDefault(); });
+    editor.addEventListener("contextmenu", (event) => { if (drag) event.preventDefault(); });
+    editor.addEventListener("selectstart", (event) => { if (drag) event.preventDefault(); });
 
     // Keyboard: Arrow Up / Down on a focused grip handle moves the field.
     editor.addEventListener("keydown", (event) => {
