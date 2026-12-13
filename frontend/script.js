@@ -2315,10 +2315,9 @@ function initDashboardPage() {
     // that arrived through a JSON data import.
     const editOverlay = document.createElement("div");
     editOverlay.id = "editEntryOverlay";
-    editOverlay.className = "auth-overlay";
+    editOverlay.className = "auth-overlay edit-page";
     editOverlay.hidden = true;
-    editOverlay.style.cssText = "z-index:1200; overflow:auto; overscroll-behavior:contain; padding:18px;";
-    editOverlay.innerHTML = `<section class="auth-card" role="dialog" aria-modal="true" aria-labelledby="editEntryTitle" style="width:min(680px,100%);max-height:calc(100vh - 36px);overflow:auto;text-align:left;">
+    editOverlay.innerHTML = `<section class="auth-card" role="dialog" aria-modal="true" aria-labelledby="editEntryTitle">
         <h2 id="editEntryTitle">Edit entry</h2><p>Update the entry details. QR code and check-in history will remain unchanged.</p>
         <form id="editEntryForm" class="auth-form"><div id="editEntryFields"></div>
         <div class="page-actions" style="justify-content:flex-end;margin-top:18px"><button type="button" id="cancelEditEntry" class="btn">Cancel</button><button type="submit" id="saveEditEntry" class="btn btn--primary">Save changes</button></div>
@@ -2368,12 +2367,29 @@ function initDashboardPage() {
         });
         setMessage(editOverlay.querySelector("#editEntryError"), "");
         editOverlay.hidden = false;
-        editOverlay.style.display = "grid";
+        editOverlay.style.display = "block";
+        fitEditPage();
+        editOverlay.scrollTop = 0;
         // Freeze the dashboard behind the window.
         document.documentElement.style.overflow = "hidden";
         editSnapshot = readEditValues();
         editOverlay.querySelector("#editEntryName").focus();
     }
+
+    // Size the page to the area above the on-screen keyboard, so its bottom can be scrolled into view.
+    function fitEditPage() {
+        const viewport = window.visualViewport;
+        if (!viewport || editOverlay.hidden || viewport.scale > 1.01) return;
+        editOverlay.style.top = `${viewport.offsetTop}px`;
+        editOverlay.style.height = `${viewport.height}px`;
+        editOverlay.style.bottom = "auto";
+        const focused = document.activeElement;
+        if (focused && editOverlay.contains(focused) && focused.matches("input, textarea, select")) {
+            focused.scrollIntoView({ block: "nearest" });
+        }
+    }
+    window.visualViewport?.addEventListener("resize", fitEditPage);
+    window.visualViewport?.addEventListener("scroll", fitEditPage);
 
     let editSnapshot = "";
     let askingToSave = false;

@@ -650,3 +650,7 @@ html.app-loading body::before{
   .skeleton-row td[data-col="status"] .skeleton{width:92px}
   .skeleton-row .skeleton--actions{width:100%}
 }
+
+/* Dashboard Edit entry: a full-screen page that scrolls as a whole and grows with its fields. */
+.auth-overlay.edit-page{z-index:1200;display:block;padding:0;overflow-y:auto;overscroll-behavior:contain;background:var(--surface)}
+.edit-page>.auth-card{width:100%;max-width:720px;min-height:100%;margin:0 auto;border:0;border-radius:0;box-shadow:none;text-align:left;padding:calc(24px + env(safe-area-inset-top,0px)) 22px calc(24px + env(safe-area-inset-bottom,0px))}
