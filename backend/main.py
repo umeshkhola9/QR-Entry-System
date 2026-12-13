@@ -9,7 +9,7 @@ from typing import List, Dict, Any
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
@@ -473,12 +473,6 @@ def serve_scanner(db: Session = Depends(get_db)):
 @app.get("/dashboard", include_in_schema=False)
 def serve_dashboard(db: Session = Depends(get_db)):
     return render_page("dashboard.html", db)
-
-
-# Keeps bookmarks and shared links to /admin working.
-@app.get("/admin", include_in_schema=False)
-def redirect_admin():
-    return RedirectResponse("/dashboard")
 
 
 @app.get("/settings", include_in_schema=False)
