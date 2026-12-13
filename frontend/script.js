@@ -686,7 +686,7 @@ document.addEventListener("click", (event) => {
 function requiredLabel(field) {
     const text = escapeHtml(field.label || field.key || "");
     // One inline span so the label is a single grid item: the star stays on the same line as the text.
-    return field.required ? `<span>${text}<span class="required-mark" aria-hidden="true">*</span></span>` : text;
+    return field.required && field.type !== "checkbox" ? `<span>${text}<span class="required-mark" aria-hidden="true">*</span></span>` : text;
 }
 
 function renderCustomRegistrationFields(fields) {
@@ -698,7 +698,7 @@ function renderCustomRegistrationFields(fields) {
         const wrapper = document.createElement("label");
         wrapper.className = `field ${field.width === "half" ? "configured-half" : field.width === "third" ? "configured-third" : "configured-full"}`;
         wrapper.dataset.customRegistrationField = "true";
-        if (field.required) {
+        if (field.required && field.type !== "checkbox") {
             // Required fields get a red * after the label (shared look with the Edit popup).
             const labelText = document.createElement("span");
             const mark = document.createElement("span");
@@ -724,7 +724,7 @@ function renderCustomRegistrationFields(fields) {
         input.dataset.customKey = key;
         input.required = Boolean(field.required && type !== "checkbox");
         if (type !== "checkbox") input.placeholder = field.placeholder || DEFAULT_PLACEHOLDERS[type] || "";
-        if (type === "checkbox") { input.value = "true"; input.required = Boolean(field.required); }
+        if (type === "checkbox") { input.value = "true"; input.required = false; input.checked = false; } // a checkbox is never required: unticked = false, ticked = true
         if (!["date", "select", "checkbox"].includes(type) && field.min_length) input.minLength = Number(field.min_length);
         if (!["date", "select", "checkbox"].includes(type) && field.max_length) input.maxLength = Number(field.max_length);
         if (field.min !== null && field.min !== undefined && field.min !== "") input.min = field.min;
@@ -1241,7 +1241,7 @@ function openCustomFieldModal(existingKey, onSaved) {
                 </div>
             </div></details>
             <div class="field-rule-toggles">
-                <label class="check-row"><input data-prop="required" type="checkbox"><span><strong>Required</strong><small>Must be filled.</small></span></label>
+                <label class="check-row" data-checkbox-hidden><input data-prop="required" type="checkbox"><span><strong>Required</strong><small>Must be filled.</small></span></label>
                 <label class="check-row"><input data-prop="unique" type="checkbox"><span><strong>Unique / no duplicates</strong><small>Reject an already registered value.</small></span></label>
                 <label class="check-row"><input data-prop="search" type="checkbox"><span><strong>Use for search</strong><small>Must also be unique. Only one field is used.</small></span></label>
             </div>
@@ -1340,6 +1340,7 @@ function openCustomFieldModal(existingKey, onSaved) {
             $("pattern").value = "";
             $("placeholder").value = "";
             $("help_text").value = "";
+            $("required").checked = false; // Required is hidden for a checkbox: it is always false (unticked) by default
             syncCheckboxLengths();
         } else if (isSelect || isEmail) {
             // Email always uses the built-in email check.
@@ -1468,7 +1469,7 @@ function openCustomFieldModal(existingKey, onSaved) {
         const value = {
             label, key: existing ? existing.key : "", type,
             options: type === "select" ? options : [],
-            required: $("required").checked, unique, search: $("search").checked,
+            required: isCheckbox ? false : $("required").checked, unique, search: $("search").checked,
             placeholder: isCheckbox ? "" : ($("placeholder").value.trim() || DEFAULT_PLACEHOLDERS[type] || ""), help_text: isDate || isSelect || isCheckbox ? "" : $("help_text").value.trim(),
             true_text: isCheckbox ? trueText : "", false_text: isCheckbox ? falseText : "",
             min_length: minLength, max_length: maxLength,
@@ -2230,7 +2231,7 @@ function renderGuests(guests, activeFilter) {
     tableBody.innerHTML = filteredGuests.map(guest => {
         const qrUrl = buildGuestQrUrl(guest);
         const action = guest.is_used ? `<button type="button" class="btn btn--sm" data-reset-entry="${guest.id}">Undo</button>` : `<button type="button" class="btn btn--sm btn--tint" data-manual-entry="${guest.id}">Enter</button>`;
-        const dynamicCells = columns.map(col => `<td data-col="${col.key === "name" ? "name" : "field"}" data-label="${escapeHtml(col.label)}">${escapeHtml(col.type === "tel" ? formatPhoneWithCountryCode(guestFieldValue(guest, col.key)) : (col.type === "date" ? formatDateValue(guestFieldValue(guest, col.key), col.pattern) : (col.type === "checkbox" && typeof guestFieldValue(guest, col.key) === "boolean" ? checkboxText(col, guestFieldValue(guest, col.key)) : (guestFieldValue(guest, col.key) ?? "")))) || "—"}</td>`).join("");
+        const dynamicCells = columns.map(col => `<td data-col="${col.key === "name" ? "name" : "field"}" data-label="${escapeHtml(col.label)}">${escapeHtml(col.type === "tel" ? formatPhoneWithCountryCode(guestFieldValue(guest, col.key)) : (col.type === "date" ? formatDateValue(guestFieldValue(guest, col.key), col.pattern) : (col.type === "checkbox" ? checkboxText(col, guestFieldValue(guest, col.key) === true) : (guestFieldValue(guest, col.key) ?? "")))) || "—"}</td>`).join("");
         return `<tr>${dynamicCells}<td data-col="status"><span class="badge ${guest.is_used ? "used" : "not-used"}">${guest.is_used ? "Entered" : "Not entered"}</span></td><td data-col="qr"><a class="qr-thumb-link" href="${qrUrl}" target="_blank" rel="noopener"><img class="qr-thumb is-pending" src="${qrUrl}" alt="QR code for ${escapeHtml(guest.name)}"></a></td><td class="when" data-col="when" data-label="Registered">${escapeHtml(formatDate(guest.created_at))}</td><td class="when when--entered" data-col="when" data-label="Entered">${escapeHtml(formatDate(guest.entry_at))}</td><td data-col="actions"><div class="row-actions">${action}<button type="button" class="btn btn--sm" data-edit-guest="${guest.id}" title="Edit entry">Edit</button><button type="button" class="btn btn--sm btn--icon" title="Send pass on WhatsApp" aria-label="Send pass to ${escapeHtml(guest.name)} on WhatsApp" data-share-guest="${escapeHtml(JSON.stringify(guest))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4 10 14M21 4l-6.5 17-3.5-7-7-3.5z"/></svg></button><button type="button" class="btn btn--sm btn--icon btn--danger" title="Delete guest" aria-label="Delete ${escapeHtml(guest.name)}" data-delete-guest="${guest.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg></button></div></td></tr>`;
     }).join("");
 }
@@ -2330,7 +2331,7 @@ function initDashboardPage() {
             const value = extra[key] ?? "";
             const type = field.type || "text";
             const id = `editField_${key.replace(/[^A-Za-z0-9_-]/g, "_")}`;
-            if (type === "checkbox") { const isOn = value === true || String(value).toLowerCase() === "true"; return `<label class="field" for="${escapeHtml(id)}"><span>${requiredLabel(field)}</span><input id="${escapeHtml(id)}" type="checkbox" data-edit-key="${escapeHtml(key)}" data-true-text="${escapeHtml(checkboxText(field, true))}" data-false-text="${escapeHtml(checkboxText(field, false))}" ${isOn ? "checked" : ""} ${field.required ? "required" : ""}><span class="checkbox-state" data-checkbox-state>${escapeHtml(checkboxText(field, isOn))}</span></label>`; }
+            if (type === "checkbox") { const isOn = value === true || String(value).toLowerCase() === "true"; return `<label class="field" for="${escapeHtml(id)}"><span>${requiredLabel(field)}</span><input id="${escapeHtml(id)}" type="checkbox" data-edit-key="${escapeHtml(key)}" data-true-text="${escapeHtml(checkboxText(field, true))}" data-false-text="${escapeHtml(checkboxText(field, false))}" ${isOn ? "checked" : ""}><span class="checkbox-state" data-checkbox-state>${escapeHtml(checkboxText(field, isOn))}</span></label>`; }
             if (type === "select") {
                 const options = (field.options || []).map(option => `<option value="${escapeHtml(option)}" ${String(value) === String(option) ? "selected" : ""}>${escapeHtml(option)}</option>`).join("");
                 return `<label class="field">${requiredLabel(field)}<select id="${escapeHtml(id)}" data-edit-key="${escapeHtml(key)}" ${field.required ? "required" : ""}><option value="">Select…</option>${options}</select></label>`;
