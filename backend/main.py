@@ -1,3 +1,4 @@
+import html
 import json
 import os
 import re
@@ -8,7 +9,7 @@ from typing import List, Dict, Any
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
@@ -410,29 +411,73 @@ async def custom_404_handler(request: Request, exc):
     return FileResponse(BASE_DIR / "frontend" / "404.html", status_code=404, headers={"Cache-Control": "no-store, max-age=0"})
 
 
+PUBLIC_CONFIG_KEYS = ("event_name", "organization_name", "event_date", "event_location", "event_description", "logo_url", "brand_color", "theme", "registration_open", "scanner_sound", "scanner_vibration", "scanner_guest_popup", "custom_fields", "search_field")
+NO_STORE_HEADERS = {"Cache-Control": "no-store, max-age=0"}
+DEFAULT_LOGO_SRC = 'src="/static/logo.png"'
+
+
+def render_page(filename: str, db: Session):
+    """Serve a frontend page with the current public settings built into it.
+
+    The settings are written into ``localStorage.entryDeskPublicConfig`` by a tiny script placed
+    first in <head>, before the page's own bootstrap script and script.js read that cache, and the
+    configured logo replaces the default in the HTML. A first visit (or one after the browser's site
+    data was cleared) therefore paints with the saved theme, colour, name, logo and fields instead of
+    flashing the built-in defaults. If anything fails, the plain file is served.
+    """
+    path = BASE_DIR / "frontend" / filename
+    try:
+        settings = get_settings(db)
+        config = {key: settings[key] for key in PUBLIC_CONFIG_KEYS}
+        text = path.read_text(encoding="utf-8")
+        # JSON is valid JavaScript; escape the characters that could end the <script> block early.
+        literal = (
+            json.dumps(config, ensure_ascii=False)
+            .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+            .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+        )
+        # `app-loading` hides the body until script.js has applied the settings (revealApp); the timer
+        # removes it after 3 s in any case, so a failed script can never leave the page blank.
+        snippet = (
+            "<script>try{localStorage.setItem(\"entryDeskPublicConfig\",JSON.stringify(" + literal + "));}"
+            "catch(e){/* storage unavailable: script.js still loads /public-config */}"
+            "document.documentElement.classList.add(\"app-loading\");"
+            "setTimeout(function(){document.documentElement.classList.remove(\"app-loading\");},3000);</script>"
+        )
+        if "<head>" not in text:
+            return FileResponse(path, headers=NO_STORE_HEADERS)
+        logo = str(config.get("logo_url") or "").strip()
+        if logo and logo != "/static/logo.png":
+            text = text.replace(DEFAULT_LOGO_SRC, 'src="' + html.escape(logo, quote=True) + '"')
+        text = text.replace("<head>", "<head>\n    " + snippet, 1)
+        return HTMLResponse(text, headers=NO_STORE_HEADERS)
+    except Exception:
+        return FileResponse(path, headers=NO_STORE_HEADERS)
+
+
 @app.get("/", include_in_schema=False)
-def serve_home():
-    return FileResponse(BASE_DIR / "frontend" / "index.html", headers={"Cache-Control": "no-store, max-age=0"})
+def serve_home(db: Session = Depends(get_db)):
+    return render_page("index.html", db)
 
 
 @app.get("/register", include_in_schema=False)
-def serve_registration():
-    return FileResponse(BASE_DIR / "frontend" / "register.html", headers={"Cache-Control": "no-store, max-age=0"})
+def serve_registration(db: Session = Depends(get_db)):
+    return render_page("register.html", db)
 
 
 @app.get("/scanner", include_in_schema=False)
-def serve_scanner():
-    return FileResponse(BASE_DIR / "frontend" / "scanner.html", headers={"Cache-Control": "no-store, max-age=0"})
+def serve_scanner(db: Session = Depends(get_db)):
+    return render_page("scanner.html", db)
 
 
 @app.get("/admin", include_in_schema=False)
-def serve_admin():
-    return FileResponse(BASE_DIR / "frontend" / "admin.html", headers={"Cache-Control": "no-store, max-age=0"})
+def serve_admin(db: Session = Depends(get_db)):
+    return render_page("admin.html", db)
 
 
 @app.get("/settings", include_in_schema=False)
-def serve_settings():
-    return FileResponse(BASE_DIR / "frontend" / "settings.html", headers={"Cache-Control": "no-store, max-age=0"})
+def serve_settings(db: Session = Depends(get_db)):
+    return render_page("settings.html", db)
 
 
 @app.get("/health")
@@ -444,7 +489,7 @@ def health_check():
 @app.get("/public-config")
 def public_config(db: Session = Depends(get_db)) -> dict:
     settings = get_settings(db)
-    return {key: settings[key] for key in ("event_name", "organization_name", "event_date", "event_location", "event_description", "logo_url", "brand_color", "theme", "registration_open", "scanner_sound", "scanner_vibration", "scanner_guest_popup", "custom_fields", "search_field")}
+    return {key: settings[key] for key in PUBLIC_CONFIG_KEYS}
 
 @app.get("/api/settings")
 def read_settings(db: Session = Depends(get_db), _admin: str = Depends(require_admin)) -> dict:
