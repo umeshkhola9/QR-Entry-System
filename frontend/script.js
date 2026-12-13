@@ -887,7 +887,7 @@ function cloneFields(fields) {
 
 // Generic Confirm / Cancel dialog (same overlay + card styling as the other
 // modals). Resolves true on Confirm and false on Cancel or Escape.
-function showConfirmDialog({ title, message, confirmLabel = "Confirm", cancelLabel = "Cancel", danger = false, confirmFirst = false }) {
+function showConfirmDialog({ title, message, confirmLabel = "Confirm", cancelLabel = "Cancel", danger = false, confirmFirst = false, extraLabel = "" }) {
     return new Promise((resolve) => {
         const previouslyFocused = document.activeElement;
         const overlay = document.createElement("div");
@@ -903,6 +903,16 @@ function showConfirmDialog({ title, message, confirmLabel = "Confirm", cancelLab
         okButton.textContent = confirmLabel;
         cancelButton.textContent = cancelLabel;
         if (confirmFirst) cancelButton.before(okButton);
+        // Optional third choice (e.g. "Discard"); resolves "extra".
+        if (extraLabel) {
+            const extraButton = document.createElement("button");
+            extraButton.type = "button";
+            extraButton.className = "btn btn--danger";
+            extraButton.textContent = extraLabel;
+            extraButton.addEventListener("click", () => finish("extra"));
+            okButton.before(extraButton);
+            okButton.parentElement.style.flexWrap = "wrap";
+        }
         const finish = (result) => {
             overlay.remove();
             if (previouslyFocused && typeof previouslyFocused.focus === "function" && document.contains(previouslyFocused)) previouslyFocused.focus();
@@ -2307,7 +2317,7 @@ function initDashboardPage() {
     editOverlay.id = "editEntryOverlay";
     editOverlay.className = "auth-overlay";
     editOverlay.hidden = true;
-    editOverlay.style.cssText = "z-index:1200; overflow:auto; padding:18px;";
+    editOverlay.style.cssText = "z-index:1200; overflow:auto; overscroll-behavior:contain; padding:18px;";
     editOverlay.innerHTML = `<section class="auth-card" role="dialog" aria-modal="true" aria-labelledby="editEntryTitle" style="width:min(680px,100%);max-height:calc(100vh - 36px);overflow:auto;text-align:left;">
         <h2 id="editEntryTitle">Edit entry</h2><p>Update the entry details. QR code and check-in history will remain unchanged.</p>
         <form id="editEntryForm" class="auth-form"><div id="editEntryFields"></div>
@@ -2359,17 +2369,58 @@ function initDashboardPage() {
         setMessage(editOverlay.querySelector("#editEntryError"), "");
         editOverlay.hidden = false;
         editOverlay.style.display = "grid";
+        // Freeze the dashboard behind the window.
+        document.documentElement.style.overflow = "hidden";
+        editSnapshot = readEditValues();
         editOverlay.querySelector("#editEntryName").focus();
     }
+
+    let editSnapshot = "";
+    let askingToSave = false;
+
+    function readEditValues() {
+        const controls = editFieldsContainer.querySelectorAll("#editEntryName, [data-edit-key]");
+        return JSON.stringify(Array.from(controls, (input) => input.type === "checkbox" ? input.checked : input.value));
+    }
+
+    function hasUnsavedEdits() {
+        return !editOverlay.hidden && readEditValues() !== editSnapshot;
+    }
+
+    // Cancel / Escape: close at once when nothing changed, otherwise ask first.
+    async function requestCloseEditEntry() {
+        // Ignore while a save is running or the question is already on screen.
+        if (askingToSave || editOverlay.querySelector("#saveEditEntry").disabled) return;
+        if (!hasUnsavedEdits()) { closeEditEntry(); return; }
+        askingToSave = true;
+        const choice = await showConfirmDialog({
+            title: "Save changes?",
+            message: "You have unsaved changes to this entry.",
+            confirmLabel: "Save changes",
+            cancelLabel: "Keep editing",
+            extraLabel: "Discard"
+        });
+        askingToSave = false;
+        if (choice === "extra") closeEditEntry();
+        else if (choice === true) editForm.requestSubmit();
+    }
+
+    // Refreshing or leaving the page shows the browser's own warning.
+    window.addEventListener("beforeunload", (event) => {
+        if (!hasUnsavedEdits()) return;
+        event.preventDefault();
+        event.returnValue = "";
+    });
 
     function closeEditEntry() {
         editOverlay.hidden = true;
         editOverlay.style.display = "none";
+        document.documentElement.style.overflow = "";
         editingGuestId = null;
     }
-    editOverlay.querySelector("#cancelEditEntry").addEventListener("click", closeEditEntry);
-    editOverlay.addEventListener("click", event => { if (event.target === editOverlay) closeEditEntry(); });
-    document.addEventListener("keydown", event => { if (event.key === "Escape" && !editOverlay.hidden) closeEditEntry(); });
+    editOverlay.querySelector("#cancelEditEntry").addEventListener("click", requestCloseEditEntry);
+    // Taps outside the window are deliberately ignored.
+    document.addEventListener("keydown", event => { if (event.key === "Escape" && !editOverlay.hidden) { event.preventDefault(); requestCloseEditEntry(); } });
     editForm.addEventListener("submit", async event => {
         event.preventDefault();
         if (editingGuestId === null) return;
