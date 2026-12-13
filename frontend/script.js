@@ -1564,7 +1564,7 @@ let settingsIsDirty = false;
 function settingsSnapshot(form, editor) {
     const payload = {};
     ["event_name", "organization_name", "event_date", "event_location", "event_description", "logo_url", "brand_color", "theme"].forEach((key) => payload[key] = form.elements.namedItem(key).value);
-    ["registration_open", "scanner_sound", "scanner_vibration", "scanner_guest_popup"].forEach((key) => payload[key] = form.elements.namedItem(key).checked);
+    ["registration_open", "scanner_sound", "scanner_vibration", "scanner_guest_popup", "protect_register", "protect_scanner", "protect_dashboard"].forEach((key) => payload[key] = form.elements.namedItem(key).checked);
     payload.custom_fields = cloneFields(customFieldsState);
     return payload;
 }
@@ -1865,7 +1865,7 @@ function initRegistrationPage() {
 
         try {
             const data = await parseJsonResponse(
-                await fetch("/register", {
+                await authFetch("/register", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(payload),
@@ -2690,20 +2690,29 @@ document.addEventListener("DOMContentLoaded", async () => {
     flushQueuedToast();
     await loadPublicConfig();
 
-    if (page === "registration") {
-        const registrationContent = document.getElementById("mainContent");
-        if (registrationContent) {
-            registrationContent.style.display = "block";
-            registrationContent.setAttribute("aria-hidden", "false");
-        }
-        initRegistrationPage();
-    } else if (page === "scanner") {
-        protectPage(initScannerPage);
-    } else if (page === "dashboard") {
-        protectPage(initDashboardPage);
-    } else if (page === "settings") {
-        protectPage(initSettingsPage);
+    // Home is always open and Settings is always locked. The other pages follow the
+    // "Page protection" settings; the server enforces the same rule on their APIs.
+    const pages = {
+        registration: { init: initRegistrationPage, isProtected: appConfig?.protect_register === true },
+        scanner: { init: initScannerPage, isProtected: appConfig?.protect_scanner !== false },
+        dashboard: { init: initDashboardPage, isProtected: appConfig?.protect_dashboard !== false },
+        settings: { init: initSettingsPage, isProtected: true },
+    };
+    const current = pages[page];
+    if (!current) return;
+
+    if (current.isProtected) {
+        protectPage(current.init);
+        return;
     }
+
+    const mainContent = document.getElementById("mainContent");
+    if (mainContent) {
+        document.body.classList.add("auth-ready");
+        mainContent.style.display = "block";
+        mainContent.setAttribute("aria-hidden", "false");
+    }
+    current.init();
 });
 
 // ======================================================

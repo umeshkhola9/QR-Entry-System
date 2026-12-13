@@ -67,7 +67,22 @@
     <link rel="stylesheet" href="/static/style.css?v=20261213-19">
 </head>
 <body data-page="registration">
-    <div id="mainContent" class="protected-content" aria-hidden="false" style="display: block;">
+    <div id="loginOverlay" class="auth-overlay" style="display: none;">
+        <div class="auth-card">
+            <img src="/static/logo.png" alt="">
+            <h2>Unlock the entry desk</h2>
+            <p>Enter the staff password to continue.</p>
+            <form id="authForm" class="auth-form">
+                <label class="field">Password
+                    <input id="authPassword" type="password" autocomplete="current-password" enterkeyhint="go" required>
+                </label>
+                <button type="submit" class="btn btn--primary btn--block">Unlock</button>
+                <div id="authError" class="auth-error" aria-live="polite"></div>
+            </form>
+        </div>
+    </div>
+
+    <div id="mainContent" class="protected-content" aria-hidden="true" style="display: none;">
         <header class="app-bar">
             <div class="app-bar-inner">
                 <a class="brand" href="/"><img src="/static/logo.png" alt=""><span class="brand-name">Entry Desk</span></a>
@@ -115,6 +130,6 @@
         </div>
     </div>
 
-    <script src="/static/script.js?v=20261213-25"></script>
+    <script src="/static/script.js?v=20261213-26"></script>
 </body>
 </html>

@@ -134,6 +134,15 @@
                         <label class="check-row setting-toggle"><input name="scanner_guest_popup" type="checkbox"><span><strong>Show guest details popup</strong><small>When ON, a valid scan opens a popup with the guest's details. Close it with the cross button. When OFF, the scanner works normally.</small></span><span class="toggle-visual" aria-hidden="true"></span></label>
                         <div class="helper-note">Vibration depends on browser and device support. Some browsers require a user interaction before playing sound.</div>
                     </section>
+                    <section class="panel settings-section" id="protectionSection">
+                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3"/></svg></span><div><h2>Page protection</h2><p>Ticked pages ask for the staff password. Home is always open and Settings is always locked.</p></div></div>
+                        <div class="field-rule-toggles">
+                            <label class="check-row"><input name="protect_register" type="checkbox"><span><strong>Protect Register page</strong><small>Only staff can issue passes.</small></span></label>
+                            <label class="check-row"><input name="protect_scanner" type="checkbox"><span><strong>Protect Scanner page</strong><small>Untick to let anyone check guests in.</small></span></label>
+                            <label class="check-row"><input name="protect_dashboard" type="checkbox"><span><strong>Protect Dashboard page</strong><small>Untick to let anyone view, edit, delete, import and export guest data.</small></span></label>
+                        </div>
+                    </section>
+
                     <div class="settings-actions settings-savebar">
                         <div class="save-copy"><strong id="saveBarTitle">Ready when you are</strong><span id="saveBarHint">Your changes are not live until you save.</span></div>
                         <div class="save-buttons"><button type="button" id="discardSettingsButton" class="btn">Discard changes</button><button type="submit" id="saveSettingsButton" class="btn btn--primary"><span class="button-label">Save settings</span><span class="button-loader" aria-hidden="true"></span></button></div>
@@ -149,6 +158,6 @@
         </div>
     </div>
 
-    <script src="/static/script.js?v=20261213-25"></script>
+    <script src="/static/script.js?v=20261213-26"></script>
 </body>
 </html>
