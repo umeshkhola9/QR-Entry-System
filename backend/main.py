@@ -64,19 +64,19 @@ DEFAULT_PLACEHOLDERS = {
 }
 CHECKBOX_DEFAULT_TRUE_TEXT = "Yes"
 CHECKBOX_DEFAULT_FALSE_TEXT = "No"
-DATE_DEFAULT_FORMAT = "DD-MM-YYYY"
+DATE_DEFAULT_FORMAT = "DD-Month Name-YYYY"
 MONTH_ABBREVIATIONS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
 def date_format_length(date_format: str) -> int:
-    """Length of a date written in the given format (an unknown format means DD-MM-YYYY, length 10)."""
+    """Length of a date written in the given format (an unknown format means DD-Month Name-YYYY, length 11)."""
     if date_format not in DATE_FORMATS:
         date_format = DATE_DEFAULT_FORMAT
     return len(date_format.replace("YYYY", "2026").replace("Month Name", "Dec").replace("MM", "12").replace("DD", "31"))
 
 
 def date_field_format(field: dict) -> str:
-    """The display format of a Date custom field (DD-MM-YYYY when none is stored)."""
+    """The display format of a Date custom field (DD-Month Name-YYYY when none is stored)."""
     value = field.get("pattern") if isinstance(field, dict) else None
     return value if value in DATE_FORMATS else DATE_DEFAULT_FORMAT
 
@@ -135,7 +135,7 @@ def _parse_date_with_format(text: str, date_format: str):
 
 def parse_date_text(value: Any, preferred_format: str):
     """Convert imported date text to ISO (YYYY-MM-DD). Accepts the field's own format first, then
-    DD-MM-YYYY, then every other offered format and plain ISO. Returns None when it is not a date."""
+    DD-Month Name-YYYY, then every other offered format and plain ISO. Returns None when it is not a date."""
     text = str(value).strip() if value is not None else ""
     if not text:
         return ""
@@ -803,7 +803,7 @@ def export_json_backup(
     guests = db.execute(select(Guest).order_by(Guest.id.asc())).scalars().all()
     settings_row = db.get(AppSettings, 1)
     app_settings = settings_row.config if settings_row else get_settings(db)
-    # Date custom fields are written in their display format (DD-MM-YYYY by default), not ISO.
+    # Date custom fields are written in their display format (DD-Month Name-YYYY by default), not ISO.
     date_formats = date_fields_by_key(app_settings)
 
     def export_extra(extra: Any) -> dict:
@@ -951,7 +951,7 @@ async def import_json_backup(
             if key not in reserved and isinstance(key, str):
                 extra.setdefault(key, value)
 
-        # Date fields are imported in DD-MM-YYYY (or the field's own format) and stored as ISO.
+        # Date fields are imported in DD-Month Name-YYYY (or the field's own format) and stored as ISO.
         for key, date_format in date_formats.items():
             if key in extra and extra[key] not in (None, ""):
                 iso = parse_date_text(extra[key], date_format)
