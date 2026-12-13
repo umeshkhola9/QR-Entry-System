@@ -377,7 +377,7 @@ def clean_settings(payload: dict) -> dict:
                 re.compile(pattern)
             except Exception:
                 raise HTTPException(status_code=400, detail=f"Invalid validation pattern for '{label}'.")
-        safe_fields.append({"key":key,"label":label,"type":field_type,"required":bool(item.get("required",False)),"unique":bool(item.get("unique",False)),"search":bool(item.get("search",False)),"placeholder":"" if field_type == "checkbox" else (str(item.get("placeholder", ""))[:160].strip() or DEFAULT_PLACEHOLDERS.get(field_type, "")),"help_text":"" if field_type in ("date", "select", "checkbox") else str(item.get("help_text", ""))[:250],"true_text":true_text,"false_text":false_text,"options":options,"min_length":min_length,"max_length":max_length,"min":minimum,"max":maximum,"pattern":pattern,"width":item.get("width") if item.get("width") in ("full","half","third") else "full"})
+        safe_fields.append({"key":key,"label":label,"type":field_type,"required":False if field_type == "checkbox" else bool(item.get("required",False)),"unique":bool(item.get("unique",False)),"search":bool(item.get("search",False)),"placeholder":"" if field_type == "checkbox" else (str(item.get("placeholder", ""))[:160].strip() or DEFAULT_PLACEHOLDERS.get(field_type, "")),"help_text":"" if field_type in ("date", "select", "checkbox") else str(item.get("help_text", ""))[:250],"true_text":true_text,"false_text":false_text,"options":options,"min_length":min_length,"max_length":max_length,"min":minimum,"max":maximum,"pattern":pattern,"width":item.get("width") if item.get("width") in ("full","half","third") else "full"})
     result["custom_fields"] = safe_fields
     # Name is the only built-in registration field. All other fields are user-defined.
     unique_fields = [f for f in safe_fields if f.get("unique")]
@@ -596,14 +596,14 @@ def _register_guest(payload: RegisterGuestRequest, db: Session) -> RegisterGuest
         key, label = field["key"], field.get("label", field["key"])
         value = extra_data.get(key, False if field.get("type") == "checkbox" else "")
         text_value = str(value).strip() if value is not None else ""
-        if field.get("required") and (not text_value or (field.get("type") == "checkbox" and value is not True)):
-            raise HTTPException(status_code=400, detail=f'{label} is required.')
         if field.get("type") == "checkbox":
+            # A checkbox is never required: unticked / missing is stored as False, ticked as True.
             if field.get("unique") and value is True and any((guest.extra_data or {}).get(key) is True for guest in existing_guests):
                 raise HTTPException(status_code=400, detail=f'{label} must be unique; this value is already registered.')
-            if key in extra_data:
-                extra_data[key] = value is True
+            extra_data[key] = value is True
             continue
+        if field.get("required") and not text_value:
+            raise HTTPException(status_code=400, detail=f'{label} is required.')
         if not text_value:
             if key in extra_data:
                 extra_data[key] = ""
@@ -1062,13 +1062,14 @@ def edit_guest(
             label = field.get("label", key)
             value = new_extra.get(key, False if field.get("type") == "checkbox" else "")
             text_value = str(value).strip() if value is not None else ""
-            if field.get("required") and (not text_value or (field.get("type") == "checkbox" and value is not True)):
-                raise HTTPException(status_code=400, detail=f"{label} is required.")
             if field.get("type") == "checkbox":
+                # A checkbox is never required: unticked / missing is stored as False.
                 if field.get("unique") and value is True and any((other.extra_data or {}).get(key) is True for other in existing_guests):
                     raise HTTPException(status_code=400, detail=f"{label} must be unique; this value is already in use.")
-                new_extra[key] = bool(value)
+                new_extra[key] = value is True
                 continue
+            if field.get("required") and not text_value:
+                raise HTTPException(status_code=400, detail=f"{label} is required.")
             if not text_value:
                 continue
             if field.get("type") == "tel" and not re.fullmatch(r"[0-9]{10}", text_value):
