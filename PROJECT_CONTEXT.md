@@ -24,7 +24,7 @@ Locate code by **function name** (`grep -n "name" file`), not by line number.
 
 ## 1. Overview
 
-- **Purpose:** event entry management. Attendees self-register on a public page and receive a unique single-use QR pass. Staff (one shared admin password) scan passes at the gate, manage the guest list (manual check-in, undo, edit, delete, WhatsApp share, JSON backup/restore) and configure event details, branding, registration fields and scanner feedback.
+- **Purpose:** event entry management. Attendees self-register (public by default) and receive a unique single-use QR pass. Staff (one shared admin password) scan passes at the gate, manage the guest list (manual check-in, undo, edit, delete, WhatsApp share, JSON backup/restore) and configure event details, branding, registration fields and scanner feedback.
 - **Architecture:** one FastAPI process serves the JSON API, the HTML pages and the static frontend (same origin). No frontend build step.
 - **Users:** public (Home, Register); staff (Scanner, Dashboard, Settings).
 - **Built-in defaults:** event name "Entry Desk", organization "Your Organization", UI brand fallback "Entry Desk"; all overridden by saved settings.
@@ -108,7 +108,7 @@ Singleton row `id=1`; `config` (JSON, NOT NULL) holds the settings object.
 `Base.metadata.create_all` creates missing tables at import of `main.py`. There is no migration tool or in-place schema patching: a schema change must be applied manually (or the table recreated).
 
 ### Settings object (`app_settings.config`)
-Keys (all defined in `DEFAULT_SETTINGS`): `event_name`, `organization_name`, `event_date`, `event_location`, `event_description`, `logo_url`, `brand_color`, `theme` (`system|light|dark`), `registration_open`, `scanner_sound`, `scanner_vibration`, `scanner_guest_popup` (bool, default false), `custom_fields` (list), `search_field` (computed). `get_settings` returns only these keys (unknown keys stored in old rows are dropped on read).
+Keys (all defined in `DEFAULT_SETTINGS`): `event_name`, `organization_name`, `event_date`, `event_location`, `event_description`, `logo_url`, `brand_color`, `theme` (`system|light|dark`), `registration_open`, `scanner_sound`, `scanner_vibration`, `scanner_guest_popup` (bool, default false), `protect_register` (bool, default false), `protect_scanner`, `protect_dashboard` (bool, default true), `custom_fields` (list), `search_field` (computed). `get_settings` returns only these keys (unknown keys stored in old rows are dropped on read).
 
 ### Custom field object (validated in `clean_settings`)
 - `key`: first letter forced uppercase; regex `[A-Z][A-Za-z0-9_]{0,39}`; not `name` / `extra_data` (case-insensitive); unique case-insensitively.
@@ -164,13 +164,13 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 - **JWT:** HS256, `sub="admin"`, 8 h lifetime (`JWT_EXPIRES_MINUTES`), sent as `Authorization: Bearer`.
 - **`security_middleware`:** rejects POST/PUT/PATCH whose `Content-Length` exceeds `MAX_BODY_BYTES` (1,000,000) with 413. `/import-json` alone uses `MAX_IMPORT_BODY_BYTES` (25 MiB + 1,000,000 envelope allowance); the handler additionally rejects files over `MAX_IMPORT_FILE_BYTES` (25 MiB) with 413. It also sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'`.
 - **Rate limits (in memory, per process):** login allows 10 *failed* attempts / 300 s / IP (then 429 + `Retry-After`); register allows `REGISTER_RATE_LIMIT` / 60 s / IP.
-- **Scan gap (in memory, per process):** `/verify` accepts one scan per `Authorization` header every `SCAN_COOLDOWN_SECONDS`; early calls get 429 + `Retry-After` without touching the database. A failed check releases the gap.
+- **Scan gap (in memory, per process):** `/verify` accepts one scan per `Authorization` header (or client IP + User-Agent when there is none) every `SCAN_COOLDOWN_SECONDS`; early calls get 429 + `Retry-After` without touching the database. A failed check releases the gap.
 
 ---
 
 ## 6. API reference (`backend/main.py`)
 
-**Public** = no auth. **Admin** = `Depends(require_admin)` (Bearer JWT).
+**Public** = no auth. **Admin** = `Depends(require_admin)` (Bearer JWT). **Page (x)** = `Depends(page_access("protect_x"))`: admin JWT required only while that setting is true. Home is always open; Settings and `/api/settings` are always locked.
 
 | Method & path | Auth | Handler | Request | Success response | Notes |
 |---|---|---|---|---|---|
@@ -178,20 +178,20 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | GET `/register` | Public | `serve_registration` | – | `register.html` (through `render_page`) | |
 | GET `/scanner`, `/dashboard`, `/settings` | Public* | `serve_scanner`, `serve_dashboard`, `serve_settings` | – | HTML pages (through `render_page`) | *HTML is public; their data calls need a JWT |
 | GET/HEAD `/health` | Public | `health_check` | – | `{"status":"ok"}` | uptime checks |
-| GET `/public-config` | Public | `public_config` | – | `event_name, organization_name, event_date, event_location, event_description, logo_url, brand_color, theme, registration_open, scanner_sound, scanner_vibration, scanner_guest_popup, custom_fields, search_field` | |
+| GET `/public-config` | Public | `public_config` | – | `event_name, organization_name, event_date, event_location, event_description, logo_url, brand_color, theme, registration_open, scanner_sound, scanner_vibration, scanner_guest_popup, protect_register, protect_scanner, protect_dashboard, custom_fields, search_field` | |
 | GET `/api/settings` | Admin | `read_settings` | – | full settings object | |
 | PUT `/api/settings` | Admin | `update_settings` | JSON object (unknown keys ignored) | cleaned settings, saved to `app_settings` id=1 | 400 from `clean_settings` |
 | POST `/login` | Public | `login` | `{password}` | `{access_token, token_type:"bearer"}` | 401 wrong password; 429 too many failures; 500 if env missing |
 | GET `/qr/{token}` | Public | `get_qr` | path token | PNG (`Cache-Control: private, no-store`) | 404 if token fails `is_valid_token`; does **not** check the DB |
-| POST `/register` | Public | `register_guest` → `_register_guest` | `{name, extra_data:{}}` | 201 `{message, token, qr_code_url:"/qr/<token>"}` | 403 closed; 400 validation/duplicate; 429 rate limit |
-| POST `/verify` | Admin | `verify_qr` | `{token}` (1–20 chars) | `{status: VALID\|INVALID\|USED, message, cooldown_seconds, guest}` (`guest` = `{name, extra_data}` only on VALID and only when `scanner_guest_popup` is on, otherwise null; HTTP 200 for all; 429 during the scan gap) | atomic `UPDATE … WHERE token=? AND is_used=false`, sets `entry_at` |
-| POST `/manual-entry/{guest_id}?token=` | Admin | `manual_entry` | – | `{status: VALID\|USED, message, entry_at}` | 404 |
-| POST `/reset-entry/{guest_id}?token=` | Admin | `reset_entry` | – | `{message, entry_at:null}` | 404 |
-| GET `/guests` | Admin | `get_guests` | – | list of guests, newest first (includes `token`, `extra_data`) | no pagination |
-| GET `/export-json` | Admin | `export_json_backup` | – | download `Entry_Desk_Backup.json` (raw stored values, no `+91`; values of `date` custom fields are written in the field's display format, `DD-MM-YYYY` by default, instead of ISO; the file re-imports unchanged) | format below |
-| POST `/import-json` | Admin | `import_json_backup` | multipart `file` (.json) + `mode` = `add`\|`replace` | `{message, imported, skipped, settings_imported}` | 400 invalid; 413 too large |
-| PUT `/guest/{guest_id}?token=` | Admin | `edit_guest` | `{name, extra_data}` | updated guest | 400/409/500 |
-| DELETE `/guest/{guest_id}?token=` | Admin | `delete_guest` | – | `{message}` | 409/500; renumbers remaining ids |
+| POST `/register` | Page (register) | `register_guest` → `_register_guest` | `{name, extra_data:{}}` | 201 `{message, token, qr_code_url:"/qr/<token>"}` | 403 closed; 400 validation/duplicate; 429 rate limit |
+| POST `/verify` | Page (scanner) | `verify_qr` | `{token}` (1–20 chars) | `{status: VALID\|INVALID\|USED, message, cooldown_seconds, guest}` (`guest` = `{name, extra_data}` only on VALID and only when `scanner_guest_popup` is on, otherwise null; HTTP 200 for all; 429 during the scan gap) | atomic `UPDATE … WHERE token=? AND is_used=false`, sets `entry_at` |
+| POST `/manual-entry/{guest_id}?token=` | Page (dashboard) | `manual_entry` | – | `{status: VALID\|USED, message, entry_at}` | 404 |
+| POST `/reset-entry/{guest_id}?token=` | Page (dashboard) | `reset_entry` | – | `{message, entry_at:null}` | 404 |
+| GET `/guests` | Page (dashboard) | `get_guests` | – | list of guests, newest first (includes `token`, `extra_data`) | no pagination |
+| GET `/export-json` | Page (dashboard) | `export_json_backup` | – | download `Entry_Desk_Backup.json` (raw stored values, no `+91`; values of `date` custom fields are written in the field's display format, `DD-MM-YYYY` by default, instead of ISO; the file re-imports unchanged) | format below |
+| POST `/import-json` | Page (dashboard) | `import_json_backup` | multipart `file` (.json) + `mode` = `add`\|`replace` | `{message, imported, skipped, settings_imported}` without an admin JWT the file's `app_settings` are ignored; with one, current `protect_*` values are kept | 400 invalid; 413 too large |
+| PUT `/guest/{guest_id}?token=` | Page (dashboard) | `edit_guest` | `{name, extra_data}` | updated guest | 400/409/500 |
+| DELETE `/guest/{guest_id}?token=` | Page (dashboard) | `delete_guest` | – | `{message}` | 409/500; renumbers remaining ids |
 | GET `/static/*` | Public | `StaticFiles` mount | – | everything in `frontend/` | |
 | any 404 | – | `custom_404_handler` | – | `404.html` (status 404) | also replaces JSON 404s from API handlers |
 
@@ -232,7 +232,8 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `validate_auth_config()` | auth.py | fail fast on missing or weak secrets | main.py startup |
 | `verify_admin_password(pw)` | auth.py | constant-time compare (bytes) | `login` |
 | `create_access_token()` | auth.py | JWT (8 h) | `login` |
-| `require_admin` | auth.py | Bearer dependency; 401 on missing/invalid/expired | all Admin routes |
+| `require_admin` | auth.py | Bearer dependency; 401 on missing/invalid/expired | all Admin routes, `page_access` |
+| `page_access(setting_key)` | main.py | returns `"admin"` for a valid token, `"public"` when that page is unprotected, else 401 | register, scanner, dashboard APIs |
 | `client_ip(request)` | auth.py | client IP for limiters (honours `TRUST_PROXY`) | `login`, `register_guest` |
 | `AttemptLimiter` (`blocked_for`, `record`, `hit`, `clear`) | auth.py | sliding-window limiter, max 10,000 keys, thread-locked | `login_limiter`, `register_limiter` |
 | `ScanCooldown` (`acquire`, `clear`) | auth.py | one scan per login per gap, thread-locked | `scan_cooldown` in `verify_qr` |
@@ -296,7 +297,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `guestFieldValue`, `hasFieldEntry`, `renderGuests`, `updateAdminStats`, `setActiveFilterButton` | dashboard table (dynamic columns) and stats |
 | `initDashboardPage` | builds the Edit modal (inner `openEditEntry`, `closeEditEntry`); `loadGuests`, `updateGuestState`; table click handler (WhatsApp share / Edit / Enter / Undo / Delete; while Enter / Undo shows *Updating…* the button is wrapped in a fixed-size `.row-action-slot` and positioned `right:0`, so it grows to the left and Edit / Share / Delete do not move; the wrapper is removed again if the request fails); import (`showImportChoiceDialog`) and export handlers |
 | `getSystemTheme`, `applyTheme`, `loadTheme`, `listenForSystemTheme` | theme resolution via `html[data-theme]` |
-| `DOMContentLoaded` listener | `enableSessionLockButtons()`, `flushQueuedToast()`, `await loadPublicConfig()`, then dispatch by `page` (registration → `initRegistrationPage`; scanner/dashboard/settings → `protectPage(init…)`; home/notfound → nothing more) |
+| `DOMContentLoaded` listener | `enableSessionLockButtons()`, `flushQueuedToast()`, `await loadPublicConfig()`, then dispatch by `page`: settings always uses `protectPage`; registration / scanner / dashboard use it only when their `protect_*` setting is on, otherwise they show content and init directly; home/notfound → nothing more |
 
 ---
 
@@ -304,7 +305,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 ### 9.1 Flows
 - **Page bootstrap (all pages except 404):** the server (`render_page`) first refreshes `localStorage.entryDeskPublicConfig` with the current settings through a script it inserts at the top of `<head>`, and marks `<html>` with `app-loading` (`style.css`: `html.app-loading body{visibility:hidden}` plus a pulsing page skeleton drawn by `body::before`) so the static default markup is never painted while `script.js` is still downloading; `loadPublicConfig` calls `revealApp()` right after applying the settings (cache first, then again after the fetch), so even a first visit or a visit after clearing site data first shows the page with the saved theme, colour, name, logo and registration fields (no flash of the built-in defaults). Then an inline `<script>` in `<head>` (duplicated in each page) reads `localStorage.entryDeskPublicConfig`, sets `data-theme` and `--brand`, and on `DOMContentLoaded` writes the cached event name / organization / logo into `.brand-name`, `.ticket-head` and `<title>` to avoid flicker. `404.html` has a smaller inline script (theme only). `script.js` then runs `loadTheme()` + `listenForSystemTheme()` immediately and `loadPublicConfig()` + page init on `DOMContentLoaded`.
-- **Authentication:** `protectPage` → if a valid unexpired `sessionStorage.jwt` exists, show the page (after the "Welcome back" modal if the navigation was a reload); otherwise show the login overlay → `POST /login` → store `access_token` → page init. Staff calls use `authFetch`; a 401 clears the token and reloads. Any failed login response (including 429/500) shows the same "password isn't right" message.
+- **Authentication:** on a locked page `protectPage` → if a valid unexpired `sessionStorage.jwt` exists, show the page (after the "Welcome back" modal if the navigation was a reload); otherwise show the login overlay → `POST /login` → store `access_token` → page init. Staff calls use `authFetch`; a 401 clears the token and reloads. Any failed login response (including 429/500) shows the same "password isn't right" message.
 - **Registration:** `register.html` form (`name` + dynamic custom inputs) → `initRegistrationPage` builds `{name, extra_data}` (checkbox → boolean, others → string) → `POST /register` → `{token, qr_code_url}` → ticket shows `<img src="/qr/<token>">`, the token text and a download link → `GET /qr/{token}`. Typing again after issue resets the ticket.
 - **Scan:** `protectPage(initScannerPage)` → wait for `Html5Qrcode` (CDN) → camera (`environment`, fallback `user`) → decoded text → `verifyToken` (ignored while a request or countdown is running) → `POST /verify` → `VALID|INVALID|USED` → `playScannerFeedback` + `setScanStatus` → `holdScanner` counts down `cooldown_seconds` (2 s if 0 or the request fails; a 429 waits `Retry-After` silently).
 - **Dashboard:** `loadGuests` fetches `GET /guests` (auth) and `GET /public-config` in parallel → `adminFields`, `adminSearchField` → `renderGuests` builds columns: Name + configured fields (columns of type `tel` display a stored 10-digit number as `+91 <number>` through `formatPhoneWithCountryCode`; stored data, search and the Edit form stay the raw digits) + any extra keys found in the data + Status / QR / Registered / Entered / Actions. On screens ≥721 px the Actions column is sticky on the right and, while `table.name-locked`, the Name column is sticky on the left. On screens ≤720 px (no header row, so no lock button) the table becomes one card per guest (`style.css` mobile block): Name with the status badge, then the custom fields two per row, then *Registered* (left) and *Entered* (right-aligned, cell class `when--entered`) on their own row, then a bottom row with the QR on the left and Enter / Undo, Edit, WhatsApp share and Delete right aligned. A field or extra column (never Name) is omitted when no record has an entry for it (`hasFieldEntry`: blank or unticked = empty; all records are checked, not just the filtered ones); the Edit form still lists it, and if the search field has no entries `loadGuests` searches by Name. Actions (each result shows a toast; Undo and Delete first ask `showConfirmDialog`): Enter (`/manual-entry/{id}?token=`), Undo (`/reset-entry/{id}?token=`), Edit (`PUT /guest/{id}?token=`), WhatsApp (`https://wa.me/<phone>?text=…` with an absolute `/qr/<token>` link), Delete (`DELETE /guest/{id}?token=`), Export (`GET /export-json`), Import (`showImportChoiceDialog` Add / Replace / Cancel, then `showConfirmDialog` for REPLACE → `POST /import-json`).
@@ -328,6 +329,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | Feature | Backend | Frontend |
 |---|---|---|
 | Staff login / session | `auth.py`, `login` | `protectPage`, `authFetch`, `showSessionContinueModal`, `enableSessionLockButtons`, login overlay in scanner/dashboard/settings HTML |
+| Page protection | `DEFAULT_SETTINGS`, `PROTECT_KEYS`, `page_access` | `#protectionSection`, `DOMContentLoaded` listener, login overlay in `register.html` |
 | Rate limiting | `AttemptLimiter`, `login_limiter`, `register_limiter`, `client_ip` | – |
 | Public registration | `register_guest`, `_register_guest`, `RegisterGuestRequest/Response` | `register.html`, `initRegistrationPage`, `renderCustomRegistrationFields` |
 | Custom registration fields | `clean_settings` | `settings.html`, `customFieldEditorRow`, `renderCustomFieldList`, `openCustomFieldModal`, `removeCustomField`, `stageCustomFields`, `showConfirmDialog`, `initSettingsPage` |
@@ -355,11 +357,11 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 ### 9.4 DOM IDs that `script.js` looks up
 - **Created by JS on every page:** `#toastRegion` (fixed container for toasts, `z-index:2000`, above all modals).
-- **Protected pages:** `#loginOverlay`, `#authForm`, `#authPassword`, `#authError`, `#mainContent`, `[data-lock-session]`.
+- **Lockable pages (register, scanner, dashboard, settings):** `#loginOverlay`, `#authForm`, `#authPassword`, `#authError`, `#mainContent`, `[data-lock-session]`.
 - **register.html:** `#registrationForm` (input `name="name"`, placeholder "Enter Your Name"), `#registrationSubmit`, `#registrationMessage`, `#registrationResult` (`data-state` empty/issued), `#qrImage`, `#ticketName`, `#resultToken`, `#downloadQrButton`.
 - **scanner.html:** `#cameraPill`, `#switchCameraButton`, `#scannerViewport`, `#scannerHint`, `#scanStatus`, `#scanTitle`, `#scanMessage`, `.scanner-panel`.
 - **dashboard.html:** `#importJsonInput`, `#importJsonButton`, `#downloadJsonButton`, `#refreshGuests`, `#statTotal`, `#statUsed`, `#statRemaining`, `#statPercent`, `#statProgress`, `#searchRoll`, `.filter-chip[data-filter]`, `#adminMessage`, `#guestsTableHead`, `#guestsTableBody`. The Edit modal (`#editEntryOverlay` etc.) is created by JS.
-- **settings.html:** `#settingsForm` (controls named `event_name, organization_name, event_date, event_location, event_description, logo_url, theme, brand_color, registration_open, scanner_sound, scanner_vibration, scanner_guest_popup`), `#customFieldsEditor` (list of label + Edit + Remove rows), `#addCustomField`, `#customFieldCount`, `#discardSettingsButton`, `#saveSettingsButton`, `#settingsMessage`, `#settingsDirtyLabel`, `#saveBarTitle`, `#saveBarHint`, `#brandColorValue`, `#summaryEventName`, `#summaryEventMeta`, `#summaryRegistration`, `#summaryFields`, `#summarySound`, `#summaryVibration`, `#summaryGuestPopup`.
+- **settings.html:** `#settingsForm` (controls named `event_name, organization_name, event_date, event_location, event_description, logo_url, theme, brand_color, registration_open, scanner_sound, scanner_vibration, scanner_guest_popup, protect_register, protect_scanner, protect_dashboard`; the last three are checkboxes in `#protectionSection`), `#customFieldsEditor` (list of label + Edit + Remove rows), `#addCustomField`, `#customFieldCount`, `#discardSettingsButton`, `#saveSettingsButton`, `#settingsMessage`, `#settingsDirtyLabel`, `#saveBarTitle`, `#saveBarHint`, `#brandColorValue`, `#summaryEventName`, `#summaryEventMeta`, `#summaryRegistration`, `#summaryFields`, `#summarySound`, `#summaryVibration`, `#summaryGuestPopup`.
 
 ---
 
@@ -410,7 +412,7 @@ uvicorn backend.main:app --reload
 |---|---|---|
 | L-1 | WhatsApp phone cleanup uses regex `/\\D/g` (a literal backslash + `D`), so non-digits are **not** stripped and only plain digit strings work. It also hard-codes country code `91` for 10-digit numbers. | `initDashboardPage` share branch |
 | L-2 | `@app.exception_handler(404)` returns the HTML 404 page for **all** 404s, including API `HTTPException(404)` (`/qr/<bad>`, record not found). | `custom_404_handler` |
-| L-3 | Import REPLACE writes `app_settings` from the file without `clean_settings`; ADD mode does not enforce custom-field uniqueness. | `import_json_backup` |
+| L-3 | Import REPLACE writes `app_settings` from the file without `clean_settings` (admin imports only); ADD mode does not enforce custom-field uniqueness. | `import_json_backup` |
 | L-4 | `created_at` / `entry_at` are naive server-local times, but `formatDate` appends `Z` (treats them as UTC). Correct only if the server runs in UTC. | `models.py`, `formatDate` |
 | L-5 | `_guest_lock`, the rate limiters and the scan gap are in-process; multiple workers/instances lose the guarantees (duplicate unique values possible; limits multiply). | `main.py`, `auth.py` |
 | L-6 | `_register_guest` and `edit_guest` load all guests to check uniqueness (O(n) per request); `/guests` has no pagination. | `main.py` |

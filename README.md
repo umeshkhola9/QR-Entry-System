@@ -12,7 +12,7 @@ A **FastAPI + PostgreSQL/SQLite** web application for managing guest registratio
 - **Admin Dashboard** — View live stats (total, used, remaining), search by your chosen unique field (or Name if no field is unique), filter by status, manually mark/reset entries, and delete records.
 - **Gap-free Guest IDs** — IDs are always 1, 2, 3 … N and are renumbered automatically after a delete or import. The QR token never changes, so issued passes keep working.
 - **JSON Backup & Restore** — Export all guest records and app settings to a JSON backup, then import it in ADD or REPLACE mode.
-- **Password-Protected Access** — Registration, Scanner, Admin, and Settings pages are locked behind a shared admin password (session-based).
+- **Page Protection** — Home is always open and Settings is always locked. In **Settings → Page protection**, tick which of Register, Scanner and Dashboard require the staff password (default: Scanner and Dashboard).
 - **Lockable Name Column** — On desktop-size screens the dashboard’s Name column stays in place while the table scrolls sideways. The Lock / Unlock button in the Name header turns this on or off, and the browser remembers the choice.
 - **Skeleton Loading** — Animated placeholders while a page starts, the dashboard loads or refreshes, settings load, the camera starts and a QR image downloads. Follows the light/dark theme and stays still when reduced motion is turned on.
 - **Theme Support** — Light, dark, and system-based themes, adjustable from the Settings page.
@@ -67,13 +67,16 @@ QR-ENTRY-SYSTEM/
 
 | Page | Route | Description |
 |---|---|---|
-| Registration | `/` | Register a guest and generate their QR pass |
+| Home | `/` | Landing page (always open) |
+| Registration | `/register` | Register a guest and generate their QR pass |
 | Scanner | `/scanner` | Scan QR codes at the gate for entry verification |
 | Admin Dashboard | `/dashboard` | View, search, filter, import/export, and manage all guests |
-| Settings | `/settings` | Lock the session or change the display theme |
+| Settings | `/settings` | Event setup and page protection (always locked) |
 | 404 | any unmatched route | Custom "page not found" screen |
 
-All pages except the 404 page require the admin password before content is shown.
+Home and 404 are always open. Settings always requires the admin password. Register, Scanner and Dashboard require it only while ticked under **Settings → Page protection**, and the same rule applies to their APIs.
+
+> **Warning:** an unprotected Dashboard lets anyone with the link view, edit, delete, export and import guest records.
 
 ## 🔌 API Endpoints
 
@@ -86,11 +89,11 @@ All pages except the 404 page require the admin password before content is shown
 | `POST` | `/manual-entry/{guest_id}?token=` | Manually mark a guest as present |
 | `POST` | `/reset-entry/{guest_id}?token=` | Reset a guest's entry status |
 | `POST` | `/login` | Authenticate with the admin password and receive a JWT |
-| `GET` | `/guests` | List all registered guests (admin, requires JWT) |
-| `PUT` | `/guest/{guest_id}?token=` | Edit a guest record (admin, requires JWT) |
-| `DELETE` | `/guest/{guest_id}?token=` | Delete a guest record (admin, requires JWT) |
-| `GET` | `/export-json` | Export all guest records and app settings as a JSON backup (admin, requires JWT) |
-| `POST` | `/import-json` | Import a validated JSON backup in ADD or REPLACE mode (admin, requires JWT) |
+| `GET` | `/guests` | List all registered guests (admin, JWT required while Dashboard is protected) |
+| `PUT` | `/guest/{guest_id}?token=` | Edit a guest record (admin, JWT required while Dashboard is protected) |
+| `DELETE` | `/guest/{guest_id}?token=` | Delete a guest record (admin, JWT required while Dashboard is protected) |
+| `GET` | `/export-json` | Export all guest records and app settings as a JSON backup (admin, JWT required while Dashboard is protected) |
+| `POST` | `/import-json` | Import a validated JSON backup in ADD or REPLACE mode (admin, JWT required while Dashboard is protected) |
 | `GET` | `/health` | Health check endpoint used for uptime monitoring |
 
 ## 🔔 Toast Notifications
@@ -122,7 +125,7 @@ Styles live at the end of `frontend/style.css` (`.toast-region`, `.toast`, `.toa
 - QR code images are generated on the fly at `/qr/{token}` and are not stored on disk.
 - The scanner page loads `html5-qrcode` from a CDN, so internet access is required unless the library is vendored locally.
 - The database schema (PostgreSQL or SQLite) is created automatically on first run.
-- The `ADMIN_PASSWORD` environment variable controls access to all protected pages. The admin authenticates via `POST /login`, which returns a JWT (8 hour expiry) that must be sent as `Authorization: Bearer <token>` on protected API requests.
+- The `ADMIN_PASSWORD` environment variable controls access to Settings and any protected page. The admin authenticates via `POST /login`, which returns a JWT (8 hour expiry) that must be sent as `Authorization: Bearer <token>` on protected API requests.
 - The `JWT_SECRET_KEY` environment variable signs and verifies admin JWTs. Use a long, random value and keep it secret.
 
 ## Setup
