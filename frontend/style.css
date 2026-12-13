@@ -239,6 +239,8 @@ td[data-col="name"]{font-weight:600}
 .qr-thumb-link{display:block;width:52px;flex:none;padding:3px;border-radius:8px;background:#fff;border:1px solid var(--line)}
 .qr-thumb{width:44px;height:44px;min-width:44px;image-rendering:pixelated}
 .row-actions{display:flex;gap:6px;justify-content:flex-end;align-items:center}
+.row-action-slot{position:relative;display:block;flex:none}
+.row-action-slot>.btn.is-updating{position:absolute;top:0;right:0;z-index:2;white-space:nowrap}
 .empty-state{text-align:center;color:var(--ink-2);padding:48px 16px;line-height:1.6}
 tbody tr:hover:has(.empty-state){background:transparent}
 

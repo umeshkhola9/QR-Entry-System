@@ -2419,7 +2419,20 @@ function initAdminPage() {
 
         const defaultHtml = button.innerHTML;
         button.disabled = true;
-        if (!button.classList.contains("btn--icon")) button.textContent = "Updating…";
+        // Enter / Undo: keep its original footprint in a fixed-size slot and let the
+        // longer "Updating…" label grow towards the left, so Edit, Share and Delete stay put.
+        let slot = null;
+        if (!button.classList.contains("btn--icon")) {
+            const box = button.getBoundingClientRect();
+            slot = document.createElement("span");
+            slot.className = "row-action-slot";
+            slot.style.width = `${box.width}px`;
+            slot.style.height = `${box.height}px`;
+            button.before(slot);
+            slot.append(button);
+            button.classList.add("is-updating");
+            button.textContent = "Updating…";
+        }
 
         try {
             if (button.dataset.manualEntry) {
@@ -2453,6 +2466,7 @@ function initAdminPage() {
         } catch (error) {
             button.disabled = false;
             button.innerHTML = defaultHtml;
+            if (slot) { button.classList.remove("is-updating"); slot.replaceWith(button); }
             notify(message, error.message, "error");
         }
     });
