@@ -289,7 +289,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `setCameraCardStatus`, `setScanStatus` | scanner status UI |
 | `initScannerPage` | html5-qrcode start / switch camera; inner `verifyToken` (POST `/verify`; also shows a toast: VALID → success, USED → warning, INVALID / failure → error), `holdScanner` (countdown), `startScanner` (ready → info toast, camera failure → error toast), `waitForScannerLibrary` |
 | `guestFieldValue`, `hasFieldEntry`, `renderGuests`, `updateAdminStats`, `setActiveFilterButton` | dashboard table (dynamic columns) and stats |
-| `initAdminPage` | builds the Edit modal (inner `openEditEntry`, `closeEditEntry`); `loadGuests`, `updateGuestState`; table click handler (WhatsApp share / Edit / Enter / Undo / Delete); import (`showImportChoiceDialog`) and export handlers |
+| `initAdminPage` | builds the Edit modal (inner `openEditEntry`, `closeEditEntry`); `loadGuests`, `updateGuestState`; table click handler (WhatsApp share / Edit / Enter / Undo / Delete; while Enter / Undo shows *Updating…* the button is wrapped in a fixed-size `.row-action-slot` and positioned `right:0`, so it grows to the left and Edit / Share / Delete do not move; the wrapper is removed again if the request fails); import (`showImportChoiceDialog`) and export handlers |
 | `getSystemTheme`, `applyTheme`, `loadTheme`, `listenForSystemTheme` | theme resolution via `html[data-theme]` |
 | `DOMContentLoaded` listener | `enableSessionLockButtons()`, `flushQueuedToast()`, `await loadPublicConfig()`, then dispatch by `page` (registration → `initRegistrationPage`; scanner/admin/settings → `protectPage(init…)`; home/notfound → nothing more) |
 
