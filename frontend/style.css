@@ -696,3 +696,13 @@ body.window-open{overflow:visible!important;height:auto;padding:0!important}
 body.window-open>*:not(.window-top):not(.toast-region):not(.guest-popup-overlay):not(script){display:none!important}
 body.window-open>.auth-overlay.window-top{position:static;height:auto;min-height:100dvh;overflow:visible;overscroll-behavior:auto}
 body.window-open>.auth-overlay.window-top>.auth-card{min-height:100dvh}
+
+/* Same colour right to the screen edge, so no darker strip can show below a window. */
+html.window-open,body.window-open{background:var(--surface)!important}
+
+/* Wide layouts (desktop, and a phone's "desktop view"): buttons sit just below the content. */
+@media (min-width:761px){
+  .auth-overlay .page-actions.cf-actions,.edit-page .page-actions.edit-actions{position:static;margin-top:24px}
+  .auth-overlay .cf-actions,.auth-form>button[type="submit"],#sessionContinueButton{margin-top:24px}
+  .auth-overlay>.auth-card:has(.page-actions){padding-bottom:24px}
+}
