@@ -706,3 +706,7 @@ html.window-open,body.window-open{background:var(--surface)!important}
   .auth-overlay .cf-actions,.auth-form>button[type="submit"],#sessionContinueButton{margin-top:24px}
   .auth-overlay>.auth-card:has(.page-actions){padding-bottom:24px}
 }
+
+/* Password window: field, button and page links stay together as one group. */
+#loginOverlay .auth-form{flex:none}
+#loginOverlay .auth-form>button[type="submit"]{margin-top:0}
