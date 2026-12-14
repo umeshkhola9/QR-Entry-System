@@ -689,3 +689,10 @@ html:has(.cf-overlay,.guest-popup-overlay,#sessionContinueOverlay,.edit-page:not
 .auth-overlay .field-editor-grid,.auth-overlay .field-rule-toggles{grid-template-columns:minmax(0,1fr)}
 .auth-overlay .btn{min-height:44px}
 .auth-overlay .page-actions .btn{padding:0 10px;font-size:.84rem}
+
+/* An open window is a normal page: one document scroll, native zoom, buttons stuck to the bottom. */
+html.window-open{overflow:auto!important;height:auto;scroll-padding-bottom:88px}
+body.window-open{overflow:visible!important;height:auto;padding:0!important}
+body.window-open>*:not(.window-top):not(.toast-region):not(.guest-popup-overlay):not(script){display:none!important}
+body.window-open>.auth-overlay.window-top{position:static;height:auto;min-height:100dvh;overflow:visible;overscroll-behavior:auto}
+body.window-open>.auth-overlay.window-top>.auth-card{min-height:100dvh}

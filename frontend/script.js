@@ -888,9 +888,7 @@ function cloneFields(fields) {
 // Generic Confirm / Cancel dialog (same overlay + card styling as the other
 // modals). Resolves true on Confirm and false on Cancel or Escape.
 function showConfirmDialog(options) {
-    const result = buildConfirmDialog(options);
-    fitWindows();
-    return result;
+    return buildConfirmDialog(options);
 }
 
 function buildConfirmDialog({ title, message, confirmLabel = "Confirm", cancelLabel = "Cancel", danger = false, confirmFirst = false, extraLabel = "" }) {
@@ -1481,7 +1479,6 @@ function openCustomFieldModal(existingKey, onSaved) {
     };
 
     snapshot = readState();
-    fitWindows();
 
     overlay.querySelector("#cfForm").addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -2361,10 +2358,7 @@ function initDashboardPage() {
         setMessage(editOverlay.querySelector("#editEntryError"), "");
         editOverlay.hidden = false;
         editOverlay.style.display = "block";
-        fitWindows();
         editOverlay.scrollTop = 0;
-        // Freeze the dashboard behind the window.
-        document.documentElement.style.overflow = "hidden";
         editSnapshot = readEditValues();
         editOverlay.querySelector("#editEntryName").focus();
     }
@@ -2409,7 +2403,6 @@ function initDashboardPage() {
     function closeEditEntry() {
         editOverlay.hidden = true;
         editOverlay.style.display = "none";
-        document.documentElement.style.overflow = "";
         editingGuestId = null;
     }
     editOverlay.querySelector("#cancelEditEntry").addEventListener("click", requestCloseEditEntry);
@@ -2851,53 +2844,24 @@ listenForSystemTheme();
 
 
 // Every popup window is a full-screen page: size it to the area above the on-screen keyboard.
-let windowInsets = { top: 0, left: 0 };
-function fitWindows() {
-    const viewport = window.visualViewport;
-    if (!viewport) return;
-    // A window always fills the whole screen (CSS inset:0), so the page behind never shows through.
-    // While typing, pad away what is outside the visible area (keyboard, and side parts in a phone's
-    // "desktop view"). Once zoomed in as far as the phone's own width, the window stops reshaping
-    // and zoom only magnifies it, like normal mobile view.
-    const typing = document.activeElement?.matches?.("input:not([type=checkbox]):not([type=radio]), textarea");
-    const page = document.documentElement;
-    const phoneWidth = Math.min(window.screen.width || page.clientWidth, page.clientWidth);
-    const zoomedPast = viewport.width < phoneWidth - 2;
-    const width = zoomedPast ? phoneWidth : viewport.width;
-    const height = viewport.height * (width / viewport.width); // unchanged by further zooming
-    if (!zoomedPast) windowInsets = { top: viewport.offsetTop, left: viewport.offsetLeft };
-    const px = (value) => (typing && value > 1 ? `${Math.round(value)}px` : "");
-    const insets = {
-        paddingTop: px(windowInsets.top),
-        paddingLeft: px(windowInsets.left),
-        paddingRight: px(page.clientWidth - windowInsets.left - width),
-        paddingBottom: px(page.clientHeight - windowInsets.top - height)
-    };
-    document.querySelectorAll(".auth-overlay, .guest-popup-overlay").forEach((overlay) => {
-        // Write only real changes, so a scroll in progress is not disturbed.
-        Object.entries(insets).forEach(([side, value]) => {
-            if (overlay.style[side] !== value) overlay.style[side] = value;
-        });
-    });
+// An open window is a real page: the app behind it is hidden and the document itself scrolls
+// and zooms. No keyboard measuring or forced scrolling, so the browser handles both natively.
+let topWindow = null;
+let appScroll = 0;
+function syncWindows() {
+    const layer = (el) => Number(getComputedStyle(el).zIndex) || 0;
+    const open = [...document.body.children].filter((el) => el.classList.contains("auth-overlay") && !el.hidden && el.style.display !== "none");
+    // Highest layer wins; among equals, the one added last.
+    const next = open.reduce((top, el) => (!top || layer(el) >= layer(top) ? el : top), null);
+    if (next === topWindow) return;
+    if (topWindow) topWindow.savedScroll = window.scrollY;
+    else appScroll = window.scrollY;
+    topWindow?.classList.remove("window-top");
+    next?.classList.add("window-top");
+    document.documentElement.classList.toggle("window-open", Boolean(next));
+    document.body.classList.toggle("window-open", Boolean(next));
+    topWindow = next;
+    window.scrollTo({ top: next ? next.savedScroll || 0 : appScroll, behavior: "instant" });
 }
-// Bring the focused field into view once, when the keyboard opens. Never again after the person
-// touches the screen: repeating it pulls the page back and makes scrolling stick.
-let revealUntil = 0;
-function revealFocusedField() {
-    fitWindows();
-    const focused = document.activeElement;
-    if (Date.now() < revealUntil && focused?.closest?.(".auth-overlay") && focused.matches("input, textarea")) {
-        focused.scrollIntoView({ block: "nearest" });
-    }
-}
-window.visualViewport?.addEventListener("resize", revealFocusedField);
-window.visualViewport?.addEventListener("scroll", fitWindows);
-window.addEventListener("resize", fitWindows);
-document.addEventListener("touchstart", () => { revealUntil = 0; }, { passive: true });
-document.addEventListener("wheel", () => { revealUntil = 0; }, { passive: true });
-document.addEventListener("focusin", () => {
-    revealUntil = Date.now() + 1000;
-    // Keyboards animate at different speeds, so measure again.
-    [350, 700].forEach((delay) => setTimeout(revealFocusedField, delay));
-});
-document.addEventListener("focusout", () => setTimeout(fitWindows, 350));
+new MutationObserver(syncWindows).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "hidden"] });
+syncWindows();
