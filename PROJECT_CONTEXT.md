@@ -443,3 +443,5 @@ uvicorn backend.main:app --reload
 ## Windows (current behavior)
 
 Open `.auth-overlay` windows are normal document pages: `syncWindows` hides everything else, so scroll, zoom and keyboard handling are native. This replaces any earlier note about `fitWindows`, `visualViewport` sizing or page scroll locking.
+
+At 761px and wider, window buttons follow the content instead of sticking to the bottom.
