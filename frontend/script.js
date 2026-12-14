@@ -2854,14 +2854,20 @@ listenForSystemTheme();
 function fitWindows() {
     const viewport = window.visualViewport;
     if (!viewport) return;
-    // A window always fills the whole screen (CSS inset:0), so the page behind can never show
-    // through. Only if the browser lays the keyboard over the page (e.g. iOS) do we pad the
-    // bottom by the covered height; where the page itself resizes, this is 0.
+    // A window always fills the whole screen (CSS inset:0), so the page behind never shows through.
+    // While typing, pad away whatever is outside the visible area: the keyboard, and in a phone's
+    // "desktop view" (or when zoomed) the parts off to the sides. Normal mobile view gives 0.
     const typing = document.activeElement?.matches?.("input:not([type=checkbox]):not([type=radio]), textarea");
-    const covered = document.documentElement.clientHeight - viewport.offsetTop - viewport.height;
-    const inset = typing && covered > 1 ? Math.round(covered) : 0;
-    document.querySelectorAll(".auth-overlay, .guest-popup-overlay").forEach((page) => {
-        page.style.paddingBottom = inset ? `${inset}px` : "";
+    const page = document.documentElement;
+    const px = (value) => (typing && value > 1 ? `${Math.round(value)}px` : "");
+    const insets = {
+        paddingTop: px(viewport.offsetTop),
+        paddingBottom: px(page.clientHeight - viewport.offsetTop - viewport.height),
+        paddingLeft: px(viewport.offsetLeft),
+        paddingRight: px(page.clientWidth - viewport.offsetLeft - viewport.width)
+    };
+    document.querySelectorAll(".auth-overlay, .guest-popup-overlay").forEach((overlay) => {
+        Object.assign(overlay.style, insets);
     });
 }
 function revealFocusedField() {
