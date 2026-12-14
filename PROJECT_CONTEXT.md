@@ -439,3 +439,7 @@ uvicorn backend.main:app --reload
 - Hosting provider, worker count, domain/HTTPS setup, DB provider and backup policy.
 - Visual and responsive correctness of `style.css` (not rendered during analysis).
 - Real data volume and expected concurrent users.
+
+## Windows (current behavior)
+
+Open `.auth-overlay` windows are normal document pages: `syncWindows` hides everything else, so scroll, zoom and keyboard handling are native. This replaces any earlier note about `fitWindows`, `visualViewport` sizing or page scroll locking.
