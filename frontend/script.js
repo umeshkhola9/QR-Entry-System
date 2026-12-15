@@ -647,7 +647,8 @@ function applyAppConfig() {
         if (heading) heading.textContent = "Scan entry passes";
         if (description) description.textContent = `Checking in guests for ${cfg.event_name || "the event"}. Each pass works once.`;
     }
-    document.title = `${page === "notfound" ? "Page not found" : page === "settings" ? "Settings" : page === "scanner" ? "Scanner" : page === "dashboard" ? "Dashboard" : "Register"} · ${cfg.event_name || "Entry Desk"}`;
+    const titlePrefix = { home: "Home", registration: "Register", scanner: "Scanner", dashboard: "Dashboard", settings: "Settings", notfound: "Page not found" }[page] || "Home";
+    document.title = `${titlePrefix} - ${cfg.event_name || "Entry Desk"}`;
 }
 
 // Simple, clear email messages in place of the browser's technical ones.

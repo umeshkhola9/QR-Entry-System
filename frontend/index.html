@@ -9,7 +9,7 @@
     <meta property="og:description" content="Register attendees, issue QR passes, and manage event entry with Entry Desk.">
     <meta property="og:image" content="https://sochit.dpdns.org/static/logo.png">
     <meta property="og:site_name" content="Entry Desk">
-    <title>Home · Entry Desk</title>
+    <title>Home - Entry Desk</title>
     <link rel="icon" type="image/png" href="/static/logo.png">
     <script>
 (function () {
@@ -62,7 +62,7 @@
                 if (scanDescription) scanDescription.textContent = "Checking in guests for " + eventName + ". Each pass works once.";
             }
             var titlePrefix = page === "settings" ? "Settings" : page === "scanner" ? "Scanner" : page === "dashboard" ? "Dashboard" : page === "registration" ? "Register" : page === "notfound" ? "Page not found" : "Home";
-            document.title = titlePrefix + " · " + eventName;
+            document.title = titlePrefix + " - " + eventName;
         } catch (e) {
             /* The fresh public config will still be applied by script.js. */
         }
@@ -153,6 +153,6 @@
             </ol>
         </section>
     </main>
-    <script src="/static/script.js?v=20261213-39"></script>
+    <script src="/static/script.js?v=20261215-40"></script>
 </body>
 </html>
