@@ -2649,14 +2649,22 @@ function initDashboardPage() {
             showToast("info", "JSON import cancelled. No data was changed.");
             return;
         }
-        if (mode === "replace" && !(await showConfirmDialog({
+        // Check the whole file first; the user fixes problems step by step (import-check.js).
+        let checkedFile;
+        try {
+            checkedFile = await reviewImportFile(file, mode);
+        } catch (error) {
+            notify(message, error.message || "The file could not be checked. No data was changed.", "error");
+            return;
+        }
+        if (!checkedFile || (mode === "replace" && !(await showConfirmDialog({
             title: "Replace All Data?",
             message: "This will permanently replace all current entry records and restore app settings from this JSON backup. Continue?",
             confirmLabel: "Replace",
             danger: true
-        }))) {
-            setMessage(message, "JSON replacement cancelled. No data was changed.");
-            showToast("info", "JSON replacement cancelled. No data was changed.");
+        })))) {
+            setMessage(message, "JSON import cancelled. No data was changed.");
+            showToast("info", "JSON import cancelled. No data was changed.");
             return;
         }
 
@@ -2665,7 +2673,7 @@ function initDashboardPage() {
         setMessage(message, mode === "replace" ? "Validating JSON backup and replacing data…" : "Validating JSON backup and adding records…");
 
         const formData = new FormData();
-        formData.append("file", file);
+        formData.append("file", checkedFile);
         formData.append("mode", mode);
 
         try {

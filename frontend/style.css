@@ -710,3 +710,27 @@ html.window-open,body.window-open{background:var(--surface)!important}
 /* Password window: field, button and page links stay together as one group. */
 #loginOverlay .auth-form{flex:none}
 #loginOverlay .auth-form>button[type="submit"]{margin-top:0}
+
+/* Import checker (import-check.js) */
+.ic-card>h2{overflow-wrap:anywhere}
+.ic-card p{overflow-wrap:anywhere}
+.ic-meta{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;color:var(--ink-2)}
+.ic-tag{padding:3px 12px;border-radius:999px;font-weight:600;font-size:.85rem}
+.ic-tag--error{background:var(--bad-bg);color:var(--bad)}
+.ic-tag--warning{background:var(--warn-bg);color:var(--warn)}
+.ic-card .ic-where{font-weight:600;color:var(--ink);margin-top:16px}
+.ic-card .ic-current{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px}
+.ic-card .ic-error{color:var(--bad);min-height:1.4em}
+.ic-options{border:0;padding:0;margin:18px 0 0;min-width:0}
+.ic-options legend{font-weight:600;margin-bottom:8px}
+.ic-option{border:1px solid var(--line);border-radius:var(--r-md);margin-bottom:8px}
+.ic-option.is-chosen{border-color:var(--brand);background:var(--brand-tint)}
+.ic-choice{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;cursor:pointer;overflow-wrap:anywhere}
+.ic-choice input{flex:none;width:20px;height:20px;accent-color:var(--brand)}
+.ic-choice[hidden]{display:none}
+.ic-inputs{padding:0 14px}
+.ic-field{display:grid;gap:4px;margin-bottom:12px}
+.ic-field input,.ic-field select{width:100%;min-width:0}
+.ic-list{margin:14px 0;padding-left:20px;overflow-wrap:anywhere}
+.ic-editor{width:100%;margin-top:12px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre;padding:10px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--surface-2);color:var(--ink)}
+.ic-card .page-actions{margin-top:auto}
