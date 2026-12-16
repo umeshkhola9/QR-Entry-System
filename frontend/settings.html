@@ -29,35 +29,25 @@
     document.addEventListener("DOMContentLoaded", function () {
         if (!config) return;
         try {
+            /* The app name and logo are fixed ("Entry Desk" and /static/logo.png) and never come from settings. */
             var eventName = config.event_name || "Entry Desk";
-            document.querySelectorAll(".brand-name").forEach(function (node) {
-                node.textContent = eventName;
-            });
-            document.querySelectorAll(".ticket-head strong").forEach(function (node) {
-                node.textContent = eventName || "Event";
-            });
             document.querySelectorAll(".ticket-head span").forEach(function (node) {
                 node.textContent = config.organization_name || "";
             });
-            if (config.logo_url) {
-                document.querySelectorAll(".brand img, .ticket-head img, .auth-card > img").forEach(function (img) {
-                    img.src = config.logo_url;
-                });
-            }
             var page = document.body.dataset.page;
             if (page === "registration") {
                 var heading = document.querySelector(".page-head h1");
                 var description = document.querySelector(".page-head p");
-                if (heading) heading.textContent = eventName || "Register a participant";
+                if (heading) heading.textContent = eventName || "Register a Participant";
                 if (description) description.textContent = config.event_description || "Register to receive a QR entry pass.";
             } else if (page === "scanner") {
                 var scanHeading = document.querySelector(".page-head h1");
                 var scanDescription = document.querySelector(".page-head p");
-                if (scanHeading) scanHeading.textContent = "Scan entry passes";
+                if (scanHeading) scanHeading.textContent = "Scan Entry Passes";
                 if (scanDescription) scanDescription.textContent = "Checking in guests for " + eventName + ". Each pass works once.";
             }
-            var titlePrefix = page === "settings" ? "Settings" : page === "scanner" ? "Scanner" : page === "dashboard" ? "Dashboard" : page === "registration" ? "Register" : page === "notfound" ? "Page not found" : "Home";
-            document.title = titlePrefix + " - " + eventName;
+            var titlePrefix = page === "settings" ? "Settings" : page === "scanner" ? "Scanner" : page === "dashboard" ? "Dashboard" : page === "registration" ? "Register" : page === "notfound" ? "Page Not Found" : "Home";
+            document.title = titlePrefix + " - Entry Desk";
         } catch (e) {
             /* The fresh public config will still be applied by script.js. */
         }
@@ -70,7 +60,7 @@
     <div id="loginOverlay" class="auth-overlay" style="display: none;">
         <div class="auth-card">
             <img src="/static/logo.png" alt="">
-            <h2>Unlock the entry desk</h2>
+            <h2>Unlock the Entry Desk</h2>
             <p>Enter the staff password to continue.</p>
             <form id="authForm" class="auth-form">
                 <label class="field">Password
@@ -93,7 +83,7 @@
         <div class="page settings-page">
             <div class="page-head settings-page-head">
                 <div>
-                    <h1>Event settings</h1>
+                    <h1>Event Settings</h1>
                     <p>Set up the event details, branding, registration form and scanner feedback. Saved changes apply to every device.</p>
                 </div>
                 <div class="settings-status" aria-live="polite"><span class="status-dot"></span><span id="settingsDirtyLabel">All changes saved</span></div>
@@ -101,64 +91,63 @@
             <div class="settings-layout">
                 <form id="settingsForm" class="settings-form">
                     <section class="panel settings-section" id="eventDetailsSection">
-                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></svg></span><div><h2>Event details</h2><p>Core information shown to participants and staff.</p></div></div>
+                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></svg></span><div><h2>Event Details</h2><p>Core information shown to participants and staff.</p></div></div>
                         <div class="form-grid">
-                            <label class="field"><span>Event name <span class="required-mark" aria-hidden="true">*</span></span><input name="event_name" maxlength="200" required placeholder="e.g. Annual Conference 2026"></label>
-                            <label class="field">Organization name<input name="organization_name" maxlength="200" placeholder="e.g. ABC Organization"></label>
-                            <div class="form-row"><label class="field">Event date<input name="event_date" type="date"></label><label class="field">Location<input name="event_location" maxlength="200" placeholder="e.g. Main Auditorium"></label></div>
-                            <label class="field">Registration page description<textarea name="event_description" rows="3" maxlength="500" placeholder="Tell participants what they need to know..."></textarea><small>Shown above the registration form. Keep it short and clear.</small></label>
-                            <label class="field">Logo image URL or path<input name="logo_url" type="text" inputmode="url" maxlength="500" autocomplete="off" spellcheck="false" placeholder="https://example.com/logo.png or /static/logo.png"><small>Paste a direct, public image link (https://…) or a path served by this app. Best: square PNG, 256×256 px or larger (500×500 recommended), transparent background, under 500 KB. Leave blank to use the default logo.</small></label>
+                            <label class="field"><span>Event Name <span class="required-mark" aria-hidden="true">*</span></span><input name="event_name" maxlength="200" required placeholder="e.g. Annual Conference 2026"></label>
+                            <label class="field">Organization Name<input name="organization_name" maxlength="200" placeholder="e.g. ABC Organization"></label>
+                            <div class="form-row"><label class="field">Event Date<input name="event_date" type="date"></label><label class="field">Location<input name="event_location" maxlength="200" placeholder="e.g. Main Auditorium"></label></div>
+                            <label class="field">Registration Page Description<textarea name="event_description" rows="3" maxlength="500" placeholder="Tell participants what they need to know..."></textarea><small>Shown above the registration form. Keep it short and clear.</small></label>
                         </div>
                     </section>
 
                     <section class="panel settings-section" id="appearanceSection">
                         <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></svg></span><div><h2>Appearance</h2><p>Match the app to your event's visual identity.</p></div></div>
                         <div class="form-row appearance-row">
-                            <label class="field">Color theme<select name="theme"><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select><small>Controls the overall interface theme.</small></label>
-                            <label class="field">Primary color<div class="color-control"><input name="brand_color" type="color" value="#0b6fb8"><output id="brandColorValue">#0B6FB8</output></div><small>Used for primary actions and active navigation.</small></label>
+                            <label class="field">Color Theme<select name="theme"><option value="system">Match Device</option><option value="light">Light</option><option value="dark">Dark</option></select><small>Controls the overall interface theme.</small></label>
+                            <label class="field">Primary Color<div class="color-control"><input name="brand_color" type="color" value="#0b6fb8"><output id="brandColorValue">#0B6FB8</output></div><small>Used for primary actions and active navigation.</small></label>
                         </div>
                     </section>
 
                     <section class="panel settings-section" id="registrationSection">
                         <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-3A3.5 3.5 0 0 0 5 17.5V19"/><circle cx="10" cy="8" r="3.2"/><path d="M19 8v5M16.5 10.5h5"/></svg></span><div><h2>Registration</h2><p>Control whether people can register and which options they can choose.</p></div></div>
-                        <label class="check-row setting-toggle"><input name="registration_open" type="checkbox"><span><strong>Accept new registrations</strong><small>Turn this off to close the registration form. Existing records remain unchanged.</small></span><span class="toggle-visual" aria-hidden="true"></span></label>
-                        <div class="subsection-heading"><div><h3>Registration fields</h3><p>Name is the only built-in field. Add every other field you need; changes apply only after you click Save settings. The dashboard columns and search adapt to these fields.</p></div><span class="count-pill" id="customFieldCount">0 fields</span></div>
+                        <label class="check-row setting-toggle"><input name="registration_open" type="checkbox"><span><strong>Accept New Registrations</strong><small>Turn this off to close the registration form. Existing records remain unchanged.</small></span><span class="toggle-visual" aria-hidden="true"></span></label>
+                        <div class="subsection-heading"><div><h3>Registration Fields</h3><p>Name is the only built-in field. Add every other field you need; changes apply only after you click Save Settings. The dashboard columns and search adapt to these fields.</p></div><span class="count-pill" id="customFieldCount">0 fields</span></div>
                         <div id="customFieldsEditor" class="custom-fields-editor"></div>
-                        <button type="button" id="addCustomField" class="btn add-field-button">+ Add field</button>
-                        <p class="helper-note">Drag the dots beside a field up or down to change the order. Click Save settings to apply the order to the registration form, edit form, dashboard and scanner details. Name is always required. Mark one field as unique and searchable; duplicate values will be rejected by the server.</p>
+                        <button type="button" id="addCustomField" class="btn add-field-button">+ Add Field</button>
+                        <p class="helper-note">Drag the dots beside a field up or down to change the order. Click Save Settings to apply the order to the registration form, edit form, dashboard and scanner details. Name is always required. Mark one field as unique and searchable; duplicate values will be rejected by the server.</p>
                     </section>
 
                     <section class="panel settings-section" id="scannerSection">
-                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16"/></svg></span><div><h2>QR scanner feedback</h2><p>Choose how staff receive feedback after a scan.</p></div></div>
-                        <label class="check-row setting-toggle"><input name="scanner_sound" type="checkbox"><span><strong>Sound feedback</strong><small>Play a short tone for scan results.</small></span><span class="toggle-visual" aria-hidden="true"></span></label>
-                        <label class="check-row setting-toggle"><input name="scanner_vibration" type="checkbox"><span><strong>Vibration feedback</strong><small>Vibrate on supported phones and devices.</small></span><span class="toggle-visual" aria-hidden="true"></span></label>
-                        <label class="check-row setting-toggle"><input name="scanner_guest_popup" type="checkbox"><span><strong>Show guest details popup</strong><small>When ON, a valid scan opens a popup with the guest's details. Close it with the cross button. When OFF, the scanner works normally.</small></span><span class="toggle-visual" aria-hidden="true"></span></label>
+                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16"/></svg></span><div><h2>QR Scanner Feedback</h2><p>Choose how staff receive feedback after a scan.</p></div></div>
+                        <label class="check-row setting-toggle"><input name="scanner_sound" type="checkbox"><span><strong>Sound Feedback</strong><small>Play a short tone for scan results.</small></span><span class="toggle-visual" aria-hidden="true"></span></label>
+                        <label class="check-row setting-toggle"><input name="scanner_vibration" type="checkbox"><span><strong>Vibration Feedback</strong><small>Vibrate on supported phones and devices.</small></span><span class="toggle-visual" aria-hidden="true"></span></label>
+                        <label class="check-row setting-toggle"><input name="scanner_guest_popup" type="checkbox"><span><strong>Show Guest Details Popup</strong><small>When ON, a valid scan opens a popup with the guest's details. Close it with the cross button. When OFF, the scanner works normally.</small></span><span class="toggle-visual" aria-hidden="true"></span></label>
                         <div class="helper-note">Vibration depends on browser and device support. Some browsers require a user interaction before playing sound.</div>
                     </section>
                     <section class="panel settings-section" id="protectionSection">
-                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3"/></svg></span><div><h2>Page protection</h2><p>Ticked pages ask for the staff password. Home is always open and Settings is always locked.</p></div></div>
+                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3"/></svg></span><div><h2>Page Protection</h2><p>Ticked pages ask for the staff password. Home is always open and Settings is always locked.</p></div></div>
                         <div class="field-rule-toggles">
-                            <label class="check-row"><input name="protect_register" type="checkbox"><span><strong>Protect Register page</strong><small>Only staff can issue passes.</small></span></label>
-                            <label class="check-row"><input name="protect_scanner" type="checkbox"><span><strong>Protect Scanner page</strong><small>Untick to let anyone check guests in.</small></span></label>
-                            <label class="check-row"><input name="protect_dashboard" type="checkbox"><span><strong>Protect Dashboard page</strong><small>Untick to let anyone view, edit, delete, import and export guest data.</small></span></label>
+                            <label class="check-row"><input name="protect_register" type="checkbox"><span><strong>Protect Register Page</strong><small>Only staff can issue passes.</small></span></label>
+                            <label class="check-row"><input name="protect_scanner" type="checkbox"><span><strong>Protect Scanner Page</strong><small>Untick to let anyone check guests in.</small></span></label>
+                            <label class="check-row"><input name="protect_dashboard" type="checkbox"><span><strong>Protect Dashboard Page</strong><small>Untick to let anyone view, edit, delete, import and export guest data.</small></span></label>
                         </div>
                     </section>
 
                     <div class="settings-actions settings-savebar">
-                        <div class="save-copy"><strong id="saveBarTitle">Ready when you are</strong><span id="saveBarHint">Your changes are not live until you save.</span></div>
-                        <div class="save-buttons"><button type="button" id="discardSettingsButton" class="btn">Discard changes</button><button type="submit" id="saveSettingsButton" class="btn btn--primary"><span class="button-label">Save settings</span><span class="button-loader" aria-hidden="true"></span></button></div>
+                        <div class="save-copy"><strong id="saveBarTitle">Ready When You Are</strong><span id="saveBarHint">Your changes are not live until you save.</span></div>
+                        <div class="save-buttons"><button type="button" id="discardSettingsButton" class="btn">Discard Changes</button><button type="submit" id="saveSettingsButton" class="btn btn--primary"><span class="button-label">Save Settings</span><span class="button-loader" aria-hidden="true"></span></button></div>
                         <span id="settingsMessage" class="inline-message" aria-live="polite" role="status"></span>
                     </div>
                 </form>
                 <aside class="settings-aside" aria-label="Settings help">
-                    <section class="panel aside-card"><h2 id="summaryEventName">Your event</h2><p id="summaryEventMeta">Set a date and location to show them here.</p><div class="summary-divider"></div><div class="summary-line"><span>Registration</span><strong id="summaryRegistration" class="mini-status">Loading…</strong></div><div class="summary-line"><span>Custom fields</span><strong id="summaryFields">0</strong></div><div class="summary-line"><span>Scanner sound</span><strong id="summarySound">On</strong></div><div class="summary-line"><span>Vibration</span><strong id="summaryVibration">On</strong></div><div class="summary-line"><span>Guest popup</span><strong id="summaryGuestPopup">Off</strong></div></section>
-                    <section class="panel aside-card help-card"><h2>Before you go live</h2><ul><li>Check the event name and date carefully.</li><li>Use short, clear registration field labels.</li><li>Dropdown fields need at least one option.</li><li>Test one registration and one QR scan after saving.</li></ul></section>
-                    <section class="panel aside-card"><h2>Lock this device</h2><p>Settings can only be changed after signing in with the staff password. Lock this device when you step away.</p><button type="button" class="btn btn--block" data-lock-session>Lock now</button></section>
+                    <section class="panel aside-card"><h2 id="summaryEventName">Your Event</h2><p id="summaryEventMeta">Set a date and location to show them here.</p><div class="summary-divider"></div><div class="summary-line"><span>Registration</span><strong id="summaryRegistration" class="mini-status">Loading…</strong></div><div class="summary-line"><span>Custom Fields</span><strong id="summaryFields">0</strong></div><div class="summary-line"><span>Scanner Sound</span><strong id="summarySound">On</strong></div><div class="summary-line"><span>Vibration</span><strong id="summaryVibration">On</strong></div><div class="summary-line"><span>Guest Popup</span><strong id="summaryGuestPopup">Off</strong></div></section>
+                    <section class="panel aside-card help-card"><h2>Before You Go Live</h2><ul><li>Check the event name and date carefully.</li><li>Use short, clear registration field labels.</li><li>Dropdown fields need at least one option.</li><li>Test one registration and one QR scan after saving.</li></ul></section>
+                    <section class="panel aside-card"><h2>Lock the Pages</h2><p>Lock the Settings page and every page you protected, so each one asks for the staff password again on this device. Use it when you step away.</p><button type="button" class="btn btn--block" data-lock-session>Lock Pages Now</button></section>
                 </aside>
             </div>
         </div>
     </div>
 
-    <script src="/static/script.js?v=20261215-40"></script>
+    <script src="/static/script.js?v=20261216-41"></script>
 </body>
 </html>

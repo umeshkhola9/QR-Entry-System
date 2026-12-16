@@ -4,6 +4,9 @@
 
 const page = document.body.dataset.page;
 const JWT_STORAGE_KEY = "jwt";
+// The app name and logo are fixed on every page. Settings never change them.
+const APP_NAME = "Entry Desk";
+const APP_LOGO = "/static/logo.png";
 
 // ======================================================
 // Common Utility Functions
@@ -362,13 +365,13 @@ function playScannerFeedback(status) {
     if (vibrationEnabled) vibratePattern(320);
 }
 
-// Powers the "Lock Page" button on the Settings page (and any other
+// Powers the "Lock Pages Now" button on the Settings page (and any other
 // page that includes a [data-lock-session] control).
 function enableSessionLockButtons() {
     document.querySelectorAll("[data-lock-session]").forEach((button) => {
         button.addEventListener("click", () => {
             clearAuthToken();
-            queueToast("info", "Page locked. Enter the password to continue.");
+            queueToast("info", "Pages locked. Enter the password to continue.");
             window.location.reload();
         });
     });
@@ -388,11 +391,11 @@ function showSessionContinueModal({ onContinue, onLogout }) {
     overlay.innerHTML = `
         <div class="auth-card">
             <img src="/static/logo.png" alt="">
-            <h2>Welcome back</h2>
+            <h2>Welcome Back</h2>
             <p>Your session is still active.</p>
             <div class="auth-form">
                 <button type="button" id="sessionContinueButton" class="btn btn--primary btn--block">Continue</button>
-                <button type="button" id="sessionLogoutButton" class="btn btn--block">Log out</button>
+                <button type="button" id="sessionLogoutButton" class="btn btn--block">Log Out</button>
             </div>
         </div>
     `;
@@ -597,21 +600,20 @@ function applyAppConfig() {
     const cfg = appConfig;
     applyBrandColor(cfg.brand_color || "#0b6fb8");
     if (cfg.theme) applyTheme(cfg.theme);
+    // The app name and logo are fixed (APP_NAME and APP_LOGO) on every page and never come from settings.
     document.querySelectorAll(".brand").forEach((brand) => {
         const img = brand.querySelector("img");
-        if (img && cfg.logo_url) img.src = cfg.logo_url;
+        if (img) img.src = APP_LOGO;
         const nameNode = brand.querySelector(".brand-name");
-        if (nameNode) nameNode.textContent = cfg.event_name || "Entry Desk";
+        if (nameNode) nameNode.textContent = APP_NAME;
     });
-    document.querySelectorAll(".ticket-head img, .auth-card > img").forEach((img) => {
-        if (cfg.logo_url) img.src = cfg.logo_url;
-    });
-    document.querySelectorAll(".ticket-head strong").forEach((node) => node.textContent = cfg.event_name || "Event");
+    document.querySelectorAll(".ticket-head img, .auth-card > img").forEach((img) => { img.src = APP_LOGO; });
+    document.querySelectorAll(".ticket-head strong").forEach((node) => { node.textContent = APP_NAME; });
     document.querySelectorAll(".ticket-head span").forEach((node) => node.textContent = cfg.organization_name || "");
     if (page === "registration") {
         const heading = document.querySelector(".page-head h1");
         const description = document.querySelector(".page-head p");
-        if (heading) heading.textContent = cfg.event_name || "Register a participant";
+        if (heading) heading.textContent = cfg.event_name || "Register a Participant";
         if (description) {
             description.textContent = cfg.event_description || "Register to receive a QR entry pass.";
             description.parentElement.querySelector(".event-meta")?.remove();
@@ -644,11 +646,11 @@ function applyAppConfig() {
     if (page === "scanner") {
         const heading = document.querySelector(".page-head h1");
         const description = document.querySelector(".page-head p");
-        if (heading) heading.textContent = "Scan entry passes";
+        if (heading) heading.textContent = "Scan Entry Passes";
         if (description) description.textContent = `Checking in guests for ${cfg.event_name || "the event"}. Each pass works once.`;
     }
-    const titlePrefix = { home: "Home", registration: "Register", scanner: "Scanner", dashboard: "Dashboard", settings: "Settings", notfound: "Page not found" }[page] || "Home";
-    document.title = `${titlePrefix} - ${cfg.event_name || "Entry Desk"}`;
+    const titlePrefix = { home: "Home", registration: "Register", scanner: "Scanner", dashboard: "Dashboard", settings: "Settings", notfound: "Page Not Found" }[page] || "Home";
+    document.title = `${titlePrefix} - ${APP_NAME}`;
 }
 
 // Simple, clear email messages in place of the browser's technical ones.
@@ -760,7 +762,7 @@ function renderCustomRegistrationFields(fields) {
 // created / edited / removed through modal dialogs and are saved to the server
 // immediately after the user confirms (GET + PUT /api/settings).
 // ---------------------------------------------------------------------------
-// One-click validation patterns offered under "Custom validation pattern". Each `pattern` is
+// One-click validation patterns offered under "Custom Validation Pattern". Each `pattern` is
 // written to the existing `pattern` property, so it must work in an HTML pattern attribute
 // (full-string match, "v" flag: a literal hyphen is escaped) and in Python `re.fullmatch`.
 const PATTERN_PRESETS = [
@@ -790,15 +792,15 @@ const DATE_FORMAT_PRESETS = [
     { id: "y-month-d", label: "YYYY-Month Name-DD", hint: "e.g. 2026-Dec-31", pattern: "YYYY-Month Name-DD" }
 ];
 const DATE_FORMAT_VALUES = DATE_FORMAT_PRESETS.map((preset) => preset.pattern);
-const DATE_DEFAULT_PLACEHOLDER = "Enter Date";
+const DATE_DEFAULT_PLACEHOLDER = "Enter date";
 // Default placeholder per input type (dropdown and checkbox have none). Keep in sync with DEFAULT_PLACEHOLDERS in main.py.
 const DEFAULT_PLACEHOLDERS = {
-    text: "Enter Your Text",
-    textarea: "Enter Your Text",
-    number: "Enter Your Number",
-    tel: "Enter Your Phone No",
+    text: "Enter your text",
+    textarea: "Enter your text",
+    number: "Enter your number",
+    tel: "Enter your phone number",
     date: DATE_DEFAULT_PLACEHOLDER,
-    email: "Enter Your Email",
+    email: "Enter your email",
     url: "Enter URL"
 };
 // Shown when a date field has no format chosen (and for the Event date in Settings).
@@ -942,7 +944,7 @@ function showImportChoiceDialog(fileName) {
         const overlay = document.createElement("div");
         overlay.className = "auth-overlay cf-overlay cf-overlay--confirm";
         overlay.innerHTML = `<section class="auth-card cf-card cf-card--confirm" role="dialog" aria-modal="true" aria-labelledby="cfImportTitle" tabindex="-1">
-            <h2 id="cfImportTitle">Import JSON backup</h2><p data-file-name></p>
+            <h2 id="cfImportTitle">Import JSON Backup</h2><p data-file-name></p>
             <p><strong>Add</strong> keeps existing data. <strong>Replace</strong> overwrites all entry records and restores app settings.</p>
             <div class="page-actions cf-actions cf-actions--stack">
                 <button type="button" class="btn btn--primary" data-choice="add">A – Add</button>
@@ -1022,7 +1024,7 @@ function renderCustomFieldList() {
 }
 
 // Applies a change to the custom field list on this page only. Nothing is sent to
-// the server until the user clicks Save settings.
+// the server until the user clicks Save Settings.
 function stageCustomFields(mutate) {
     customFieldsState = mutate(cloneFields(customFieldsState));
     renderCustomFieldList();
@@ -1031,7 +1033,7 @@ function stageCustomFields(mutate) {
 }
 
 // Moves one field to `newIndex` in the staged list (page only, like every other
-// field change; nothing is saved until Save settings).
+// field change; nothing is saved until Save Settings).
 function moveCustomField(key, newIndex) {
     const from = customFieldsState.findIndex((field) => field.key === key);
     if (from < 0 || newIndex < 0 || newIndex >= customFieldsState.length || newIndex === from) return false;
@@ -1150,7 +1152,7 @@ function initCustomFieldReorder(editor, announce) {
         document.removeEventListener("keydown", onKey, true);
         setTimeout(() => {
             cleanup();
-            if (moved && moveCustomField(key, target)) announce("Field order changed. Click Save settings to apply it to every form.");
+            if (moved && moveCustomField(key, target)) announce("Field order changed. Click Save Settings to apply it to every form.");
         }, 160);
         void rows;
     }
@@ -1193,7 +1195,7 @@ function initCustomFieldReorder(editor, announce) {
         if (moveCustomField(key, index + (event.key === "ArrowUp" ? -1 : 1))) {
             const again = Array.from(editor.querySelectorAll(".custom-field-row")).find((item) => item.dataset.fieldKey === key);
             if (again) again.querySelector("[data-drag-handle]").focus();
-            announce("Field order changed. Click Save settings to apply it to every form.");
+            announce("Field order changed. Click Save Settings to apply it to every form.");
         }
     });
 }
@@ -1210,30 +1212,30 @@ function openCustomFieldModal(existingKey, onSaved) {
         <h2 id="cfTitle"></h2><p id="cfIntro"></p>
         <form id="cfForm" class="auth-form" novalidate>
             <div class="form-grid field-editor-grid">
-                <label class="field">Field label<input data-prop="label" maxlength="80" placeholder="e.g. Company" autocomplete="off" required></label>
-                <label class="field">Input type<select data-prop="type"><option value="text">Text</option><option value="number">Number</option><option value="tel">Phone</option><option value="select">Dropdown</option><option value="date">Date</option><option value="email">Email</option><option value="url">Website URL</option><option value="checkbox">Checkbox</option></select></label>
-                <fieldset class="field line-mode" data-line-mode><legend>Text lines</legend><div class="line-mode__options">
-                    <label><input type="radio" name="cfLines" value="text" checked>Single line</label>
-                    <label><input type="radio" name="cfLines" value="textarea">Multiple lines</label>
+                <label class="field">Field Label<input data-prop="label" maxlength="80" placeholder="e.g. Company" autocomplete="off" required></label>
+                <label class="field">Input Type<select data-prop="type"><option value="text">Text</option><option value="number">Number</option><option value="tel">Phone</option><option value="select">Dropdown</option><option value="date">Date</option><option value="email">Email</option><option value="url">Website URL</option><option value="checkbox">Checkbox</option></select></label>
+                <fieldset class="field line-mode" data-line-mode><legend>Text Lines</legend><div class="line-mode__options">
+                    <label><input type="radio" name="cfLines" value="text" checked>Single Line</label>
+                    <label><input type="radio" name="cfLines" value="textarea">Multiple Lines</label>
                 </div></fieldset>
-                <fieldset class="field line-mode"><legend>Layout width</legend><div class="line-mode__options">
+                <fieldset class="field line-mode"><legend>Layout Width</legend><div class="line-mode__options">
                     <label><input type="radio" name="cfWidth" value="full" checked>Full</label>
                     <label><input type="radio" name="cfWidth" value="half">Half</label>
-                    <label><input type="radio" name="cfWidth" value="third">One-third</label>
+                    <label><input type="radio" name="cfWidth" value="third">One-Third</label>
                 </div></fieldset>
-                <label class="field custom-options">Dropdown options<input data-prop="options" placeholder="Speaker, Sponsor, Visitor"><small>Separate options with commas.</small></label>
-                <label class="field" data-checkbox-only>Text when value is true<input data-prop="true_text" maxlength="100" placeholder="e.g. Yes" autocomplete="off"><small>Shown when the box is ticked.</small></label>
-                <label class="field" data-checkbox-only>Text when value is false<input data-prop="false_text" maxlength="100" placeholder="e.g. No" autocomplete="off"><small>Shown when the box is not ticked.</small></label>
+                <label class="field custom-options">Dropdown Options<input data-prop="options" placeholder="Speaker, Sponsor, Visitor"><small>Separate options with commas.</small></label>
+                <label class="field" data-checkbox-only>Text When Value Is True<input data-prop="true_text" maxlength="100" placeholder="e.g. Yes" autocomplete="off"><small>Shown when the box is ticked.</small></label>
+                <label class="field" data-checkbox-only>Text When Value Is False<input data-prop="false_text" maxlength="100" placeholder="e.g. No" autocomplete="off"><small>Shown when the box is not ticked.</small></label>
                 <p class="field checkbox-length-note" data-checkbox-only data-checkbox-lengths aria-live="polite"></p>
             </div>
             <details class="field-advanced"><summary>More options</summary><div class="form-grid field-editor-grid">
                 <label class="field" data-checkbox-hidden>Placeholder<input data-prop="placeholder" maxlength="160" placeholder="e.g. Enter company name"></label>
-                <label class="field" data-date-hidden data-select-hidden data-checkbox-hidden>Help text<input data-prop="help_text" maxlength="250" placeholder="Shown below the field"></label>
-                <label class="field" data-phone-hidden data-date-hidden data-select-hidden data-checkbox-hidden>Minimum length<input data-prop="min_length" type="number" min="0" max="500"></label>
-                <label class="field" data-phone-hidden data-date-hidden data-select-hidden data-checkbox-hidden>Maximum length<input data-prop="max_length" type="number" min="1" max="5000"></label>
-                <label class="field" data-number-only>Minimum value<input data-prop="min" type="number" step="any" placeholder="No minimum"></label>
-                <label class="field" data-number-only>Maximum value<input data-prop="max" type="number" step="any" placeholder="No maximum"></label>
-                <label class="field pattern-field" data-phone-hidden data-select-hidden data-email-hidden data-checkbox-hidden><span data-pattern-label>Custom validation pattern</span><input data-prop="pattern" maxlength="200" placeholder="e.g. [A-Z0-9]+"><small data-pattern-hint>Regular expression; leave blank for no custom pattern.</small></label>
+                <label class="field" data-date-hidden data-select-hidden data-checkbox-hidden>Help Text<input data-prop="help_text" maxlength="250" placeholder="Shown below the field"></label>
+                <label class="field" data-phone-hidden data-date-hidden data-select-hidden data-checkbox-hidden>Minimum Length<input data-prop="min_length" type="number" min="0" max="500"></label>
+                <label class="field" data-phone-hidden data-date-hidden data-select-hidden data-checkbox-hidden>Maximum Length<input data-prop="max_length" type="number" min="1" max="5000"></label>
+                <label class="field" data-number-only>Minimum Value<input data-prop="min" type="number" step="any" placeholder="No minimum"></label>
+                <label class="field" data-number-only>Maximum Value<input data-prop="max" type="number" step="any" placeholder="No maximum"></label>
+                <label class="field pattern-field" data-phone-hidden data-select-hidden data-email-hidden data-checkbox-hidden><span data-pattern-label>Custom Validation Pattern</span><input data-prop="pattern" maxlength="200" placeholder="e.g. [A-Z0-9]+"><small data-pattern-hint>Regular expression; leave blank for no custom pattern.</small></label>
                 <div class="pattern-presets" data-phone-hidden data-select-hidden data-email-hidden data-checkbox-hidden role="group" aria-labelledby="cfPresetTitle">
                     <div class="pattern-presets__head"><span class="pattern-presets__title" id="cfPresetTitle" data-preset-title>Quick Select Patterns</span><button type="button" class="btn btn--sm" data-pattern-clear aria-label="Clear the validation pattern">Clear</button></div>
                     <div class="pattern-presets__grid" data-pattern-presets></div>
@@ -1241,14 +1243,14 @@ function openCustomFieldModal(existingKey, onSaved) {
             </div></details>
             <div class="field-rule-toggles">
                 <label class="check-row" data-checkbox-hidden><input data-prop="required" type="checkbox"><span><strong>Required</strong><small>Must be filled.</small></span></label>
-                <label class="check-row"><input data-prop="unique" type="checkbox"><span><strong>Unique / no duplicates</strong><small>Reject an already registered value.</small></span></label>
-                <label class="check-row"><input data-prop="search" type="checkbox"><span><strong>Use for search</strong><small>Must also be unique. Only one field is used.</small></span></label>
+                <label class="check-row"><input data-prop="unique" type="checkbox"><span><strong>Unique / No Duplicates</strong><small>Reject an already registered value.</small></span></label>
+                <label class="check-row"><input data-prop="search" type="checkbox"><span><strong>Use for Search</strong><small>Must also be unique. Only one field is used.</small></span></label>
             </div>
             <div class="inline-message cf-error" data-cf-error aria-live="polite" role="alert"></div>
             <div class="page-actions cf-actions"><button type="button" class="btn" data-cf-cancel>Cancel</button><button type="submit" class="btn btn--primary" data-cf-save>Save</button></div>
         </form></section>`;
     const $ = (prop) => overlay.querySelector(`[data-prop="${prop}"]`);
-    overlay.querySelector("#cfTitle").textContent = existing ? "Edit registration field" : "Add registration field";
+    overlay.querySelector("#cfTitle").textContent = existing ? "Edit Registration Field" : "Add Registration Field";
     overlay.querySelector("#cfIntro").textContent = existing
         ? "Update this field. Existing registrations keep their saved answers."
         : "Create a field participants will fill in when they register.";
@@ -1316,7 +1318,7 @@ function openCustomFieldModal(existingKey, onSaved) {
             node.hidden = (isPhone && node.hasAttribute("data-phone-hidden")) || (isDate && node.hasAttribute("data-date-hidden")) || (isSelect && node.hasAttribute("data-select-hidden")) || (isEmail && node.hasAttribute("data-email-hidden")) || (isCheckbox && node.hasAttribute("data-checkbox-hidden"));
         });
         // The pattern box is a date-format picker for Date fields.
-        overlay.querySelector("[data-pattern-label]").textContent = isDate ? "Date format" : "Custom validation pattern";
+        overlay.querySelector("[data-pattern-label]").textContent = isDate ? "Date Format" : "Custom Validation Pattern";
         overlay.querySelector("[data-pattern-hint]").textContent = isDate ? "Pick a format below. Default: DD-Month Name-YYYY." : "Regular expression; leave blank for no custom pattern.";
         overlay.querySelector("[data-preset-title]").textContent = isDate ? "Quick Select Date Formats" : "Quick Select Patterns";
         $("pattern").readOnly = isDate;
@@ -1420,7 +1422,7 @@ function openCustomFieldModal(existingKey, onSaved) {
         if (askingToSave || saveButton.disabled) return;
         if (!isDirty()) { close(); return; }
         askingToSave = true;
-        const choice = await showConfirmDialog({ title: "Save changes?", message: "You have unsaved changes to this field.", confirmLabel: "Save changes", cancelLabel: "Keep editing", extraLabel: "Discard" });
+        const choice = await showConfirmDialog({ title: "Save Changes?", message: "You have unsaved changes to this field.", confirmLabel: "Save Changes", cancelLabel: "Keep Editing", extraLabel: "Discard" });
         askingToSave = false;
         if (choice === "extra") close();
         else if (choice === true) {
@@ -1493,10 +1495,10 @@ function openCustomFieldModal(existingKey, onSaved) {
         const searchNote = losesUnique ? " No field will be unique, so the dashboard will search by Name." : "";
 
         const confirmed = skipConfirm || await showConfirmDialog({
-            title: existing ? "Save changes to this field?" : "Save this custom field?",
+            title: existing ? "Save Changes to This Field?" : "Save This Custom Field?",
             message: existing
-                ? `Do you really want to save your changes to “${value.label}”? The change applies after you click Save settings.${searchNote}`
-                : `Do you really want to add “${value.label}” to the registration form? It will be available to participants after you click Save settings.`,
+                ? `Do you really want to save your changes to “${value.label}”? The change applies after you click Save Settings.${searchNote}`
+                : `Do you really want to add “${value.label}” to the registration form? It will be available to participants after you click Save Settings.`,
             confirmLabel: "Confirm"
         });
         if (!confirmed) return; // nothing changes; the popup stays open
@@ -1515,7 +1517,7 @@ function openCustomFieldModal(existingKey, onSaved) {
                 return list;
             });
             close();
-            if (typeof onSaved === "function") onSaved(`“${value.label}” ${existing ? "updated" : "added"}. Click Save settings to apply.`);
+            if (typeof onSaved === "function") onSaved(`“${value.label}” ${existing ? "updated" : "added"}. Click Save Settings to apply.`);
         } catch (saveError) {
             showError(saveError.message || "Could not update the field.");
         }
@@ -1531,15 +1533,15 @@ async function removeCustomField(key, onDone, onError) {
     if (!field) return;
     const isOnlyUnique = field.unique && !customFieldsState.some((item) => item.key !== key && item.unique);
     const confirmed = await showConfirmDialog(isOnlyUnique ? {
-        title: "Delete unique field?",
+        title: "Delete Unique Field?",
         message: `“${field.label}” is the only unique field. If you delete this field, the Name will be used to search in the dashboard, or you can mark another field as unique later.`,
         confirmLabel: "OK Delete",
         cancelLabel: "Make Other Field Unique",
         confirmFirst: true,
         danger: true
     } : {
-        title: "Remove this field?",
-        message: `Do you really want to remove “${field.label}”? After you click Save settings, it will no longer appear on the registration form. Answers already collected are not deleted.`,
+        title: "Remove This Field?",
+        message: `Do you really want to remove “${field.label}”? After you click Save Settings, it will no longer appear on the registration form. Answers already collected are not deleted.`,
         confirmLabel: "Remove",
         danger: true
     });
@@ -1549,7 +1551,7 @@ async function removeCustomField(key, onDone, onError) {
             if (!list.some((item) => item.key === key)) throw new Error("This field was already removed. Reload the page.");
             return list.filter((item) => item.key !== key);
         });
-        onDone(`“${field.label}” removed. Click Save settings to apply.`);
+        onDone(`“${field.label}” removed. Click Save Settings to apply.`);
     } catch (error) { onError(error.message || "Could not remove the field."); }
 }
 
@@ -1557,7 +1559,7 @@ let settingsInitialSnapshot = "";
 let settingsIsDirty = false;
 function settingsSnapshot(form, editor) {
     const payload = {};
-    ["event_name", "organization_name", "event_date", "event_location", "event_description", "logo_url", "brand_color", "theme"].forEach((key) => payload[key] = form.elements.namedItem(key).value);
+    ["event_name", "organization_name", "event_date", "event_location", "event_description", "brand_color", "theme"].forEach((key) => payload[key] = form.elements.namedItem(key).value);
     ["registration_open", "scanner_sound", "scanner_vibration", "scanner_guest_popup", "protect_register", "protect_scanner", "protect_dashboard"].forEach((key) => payload[key] = form.elements.namedItem(key).checked);
     payload.custom_fields = cloneFields(customFieldsState);
     return payload;
@@ -1581,11 +1583,11 @@ function showUnsavedDialog(leaving) {
         const overlay = document.createElement("div");
         overlay.className = "auth-overlay cf-overlay cf-overlay--confirm";
         overlay.innerHTML = `<section class="auth-card cf-card cf-card--confirm" role="alertdialog" aria-modal="true" aria-labelledby="cfUnsavedTitle" aria-describedby="cfUnsavedText">
-            <h2 id="cfUnsavedTitle">Save your changes?</h2><p id="cfUnsavedText">You have unsaved changes. They are not applied until you save them.</p>
+            <h2 id="cfUnsavedTitle">Save Your Changes?</h2><p id="cfUnsavedText">You have unsaved changes. They are not applied until you save them.</p>
             <div class="page-actions cf-actions cf-actions--stack">
-                <button type="button" class="btn btn--primary" data-choice="save">${leaving ? "Save and leave" : "Save settings"}</button>
-                <button type="button" class="btn btn--danger" data-choice="discard">${leaving ? "Discard and leave" : "Discard changes"}</button>
-                <button type="button" class="btn" data-choice="">${leaving ? "Stay on this page" : "Keep editing"}</button>
+                <button type="button" class="btn btn--primary" data-choice="save">${leaving ? "Save and Leave" : "Save Settings"}</button>
+                <button type="button" class="btn btn--danger" data-choice="discard">${leaving ? "Discard and Leave" : "Discard Changes"}</button>
+                <button type="button" class="btn" data-choice="">${leaving ? "Stay on This Page" : "Keep Editing"}</button>
             </div>
         </section>`;
         const finish = (result) => {
@@ -1613,7 +1615,7 @@ function markSettingsDirty() {
     const discard = document.getElementById("discardSettingsButton");
     document.querySelector(".settings-status")?.classList.toggle("is-dirty", settingsIsDirty);
     if (label) label.textContent = settingsIsDirty ? "Unsaved changes" : "All changes saved";
-    if (title) title.textContent = settingsIsDirty ? "You have unsaved changes" : "Settings are up to date";
+    if (title) title.textContent = settingsIsDirty ? "You Have Unsaved Changes" : "Settings Are Up to Date";
     if (hint) hint.textContent = settingsIsDirty ? "Save to apply these changes across the app." : "Your latest settings are saved.";
     if (discard) discard.disabled = !settingsIsDirty;
 }
@@ -1629,7 +1631,7 @@ function updateSettingsPreview() {
     const editor = document.getElementById("customFieldsEditor");
     if (!form || !editor) return;
     const value = (key) => form.elements.namedItem(key).value.trim();
-    const eventName = value("event_name") || "Your event name";
+    const eventName = value("event_name") || "Your Event Name";
     const date = formatDateValue(value("event_date"), DATE_DEFAULT_FORMAT);
     const location = value("event_location");
     const color = value("brand_color") || "#0b6fb8";
@@ -1795,7 +1797,7 @@ async function initSettingsPage() {
         return done;
     };
 
-    // Links and "Lock now" leave the page: ask first, then repeat the click.
+    // Links and "Lock Pages Now" leave the page: ask first, then repeat the click.
     document.addEventListener("click", async (event) => {
         const target = event.target.closest("a[href], [data-lock-session]");
         if (!target || !settingsIsDirty) return;
@@ -1967,7 +1969,7 @@ function showGuestPopup(guest) {
     overlay.innerHTML = `
         <div class="guest-popup">
             <div class="guest-popup-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
-            <h2>Entry allowed</h2>
+            <h2>Entry Allowed</h2>
             <dl class="guest-popup-list">${rows.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>
             <button type="button" class="guest-popup-close" aria-label="Close">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
@@ -1995,7 +1997,7 @@ function initScannerPage() {
     let scannerBusy = false;
     let currentFacingMode = "environment";
 
-    function setSwitchButtonState(label = "Switch camera", disabled = false) {
+    function setSwitchButtonState(label = "Switch Camera", disabled = false) {
         if (!switchCameraButton) return;
         switchCameraButton.textContent = label;
         switchCameraButton.disabled = disabled;
@@ -2049,12 +2051,12 @@ function initScannerPage() {
             playScannerFeedback(result.status);
 
             if (result.status === "VALID") {
-                setScanStatus("valid", "Entry allowed", result.message);
-                showToast("success", result.message, { title: "Entry allowed" });
+                setScanStatus("valid", "Entry Allowed", result.message);
+                showToast("success", result.message, { title: "Entry Allowed" });
                 if (result.guest) showGuestPopup(result.guest);
             } else if (result.status === "USED") {
-                setScanStatus("used", "Already used", result.message);
-                showToast("warning", result.message, { title: "Already used" });
+                setScanStatus("used", "Already Used", result.message);
+                showToast("warning", result.message, { title: "Already Used" });
             } else {
                 setScanStatus("invalid", "Invalid QR", result.message);
                 showToast("error", result.message, { title: "Invalid QR" });
@@ -2062,7 +2064,7 @@ function initScannerPage() {
         } catch (error) {
             playScannerFeedback("INVALID");
             setScanStatus("invalid", "Verification Failed", error.message);
-            showToast("error", error.message, { title: "Verification failed" });
+            showToast("error", error.message, { title: "Verification Failed" });
         } finally {
             holdScanner(holdSeconds);
         }
@@ -2100,20 +2102,20 @@ function initScannerPage() {
             );
 
             scannerActive = true;
-            setCameraPill(true, "Camera live");
+            setCameraPill(true, "Camera Live");
             scannerHint.textContent = `Scanner is active using the ${currentFacingMode === "environment" ? "rear" : "front"} camera.`;
-            setScanStatus("neutral", "Ready to scan", "Hold a guest QR pass in front of the camera.");
-            showToast("info", "Camera is ready. Hold a QR pass in front of it.", { title: "Scanner ready", duration: 2800 });
+            setScanStatus("neutral", "Ready to Scan", "Hold a guest QR pass in front of the camera.");
+            showToast("info", "Camera is ready. Hold a QR pass in front of it.", { title: "Scanner Ready", duration: 2800 });
         } catch (error) {
-            setCameraPill(false, "Camera off");
+            setCameraPill(false, "Camera Off");
             scannerHint.textContent = "Camera didn't start. Allow camera access in your browser settings, then reload.";
-            setScanStatus("invalid", "Scanner unavailable", String(error));
-            showToast("error", "Allow camera access in your browser settings, then reload.", { title: "Camera unavailable" });
+            setScanStatus("invalid", "Scanner Unavailable", String(error));
+            showToast("error", "Allow camera access in your browser settings, then reload.", { title: "Camera Unavailable" });
             throw error;
         } finally {
             scannerBusy = false;
             setSkeleton(viewport, false);
-            setSwitchButtonState("Switch camera", false);
+            setSwitchButtonState("Switch Camera", false);
         }
     }
 
@@ -2236,7 +2238,7 @@ function renderGuests(guests, activeFilter) {
         const qrUrl = buildGuestQrUrl(guest);
         const action = guest.is_used ? `<button type="button" class="btn btn--sm" data-reset-entry="${guest.id}">Undo</button>` : `<button type="button" class="btn btn--sm btn--tint" data-manual-entry="${guest.id}">Enter</button>`;
         const dynamicCells = columns.map(col => `<td data-col="${col.key === "name" ? "name" : "field"}" data-label="${escapeHtml(col.label)}">${escapeHtml(col.type === "tel" ? formatPhoneWithCountryCode(guestFieldValue(guest, col.key)) : (col.type === "date" ? formatDateValue(guestFieldValue(guest, col.key), col.pattern) : (col.type === "checkbox" ? checkboxText(col, guestFieldValue(guest, col.key) === true) : (guestFieldValue(guest, col.key) ?? "")))) || "—"}</td>`).join("");
-        return `<tr>${dynamicCells}<td data-col="status"><span class="badge ${guest.is_used ? "used" : "not-used"}">${guest.is_used ? "Entered" : "Not entered"}</span></td><td data-col="qr"><a class="qr-thumb-link" href="${qrUrl}" target="_blank" rel="noopener"><img class="qr-thumb is-pending" src="${qrUrl}" alt="QR code for ${escapeHtml(guest.name)}"></a></td><td class="when" data-col="when" data-label="Registered">${escapeHtml(formatDate(guest.created_at))}</td><td class="when when--entered" data-col="when" data-label="Entered">${escapeHtml(formatDate(guest.entry_at))}</td><td data-col="actions"><div class="row-actions">${action}<button type="button" class="btn btn--sm" data-edit-guest="${guest.id}" title="Edit entry">Edit</button><button type="button" class="btn btn--sm btn--icon" title="Send pass on WhatsApp" aria-label="Send pass to ${escapeHtml(guest.name)} on WhatsApp" data-share-guest="${escapeHtml(JSON.stringify(guest))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4 10 14M21 4l-6.5 17-3.5-7-7-3.5z"/></svg></button><button type="button" class="btn btn--sm btn--icon btn--danger" title="Delete guest" aria-label="Delete ${escapeHtml(guest.name)}" data-delete-guest="${guest.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg></button></div></td></tr>`;
+        return `<tr>${dynamicCells}<td data-col="status"><span class="badge ${guest.is_used ? "used" : "not-used"}">${guest.is_used ? "Entered" : "Not Entered"}</span></td><td data-col="qr"><a class="qr-thumb-link" href="${qrUrl}" target="_blank" rel="noopener"><img class="qr-thumb is-pending" src="${qrUrl}" alt="QR code for ${escapeHtml(guest.name)}"></a></td><td class="when" data-col="when" data-label="Registered">${escapeHtml(formatDate(guest.created_at))}</td><td class="when when--entered" data-col="when" data-label="Entered">${escapeHtml(formatDate(guest.entry_at))}</td><td data-col="actions"><div class="row-actions">${action}<button type="button" class="btn btn--sm" data-edit-guest="${guest.id}" title="Edit entry">Edit</button><button type="button" class="btn btn--sm btn--icon" title="Send pass on WhatsApp" aria-label="Send pass to ${escapeHtml(guest.name)} on WhatsApp" data-share-guest="${escapeHtml(JSON.stringify(guest))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4 10 14M21 4l-6.5 17-3.5-7-7-3.5z"/></svg></button><button type="button" class="btn btn--sm btn--icon btn--danger" title="Delete guest" aria-label="Delete ${escapeHtml(guest.name)}" data-delete-guest="${guest.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg></button></div></td></tr>`;
     }).join("");
 }
 
@@ -2309,10 +2311,10 @@ function initDashboardPage() {
     editOverlay.className = "auth-overlay edit-page";
     editOverlay.hidden = true;
     editOverlay.innerHTML = `<section class="auth-card" role="dialog" aria-modal="true" aria-labelledby="editEntryTitle">
-        <h2 id="editEntryTitle">Edit entry</h2><p>Update the entry details. QR code and check-in history will remain unchanged.</p>
+        <h2 id="editEntryTitle">Edit Entry</h2><p>Update the entry details. QR code and check-in history will remain unchanged.</p>
         <form id="editEntryForm" class="auth-form"><div id="editEntryFields"></div>
         <div id="editEntryError" class="inline-message" aria-live="polite"></div>
-        <div class="page-actions edit-actions"><button type="button" id="cancelEditEntry" class="btn">Cancel</button><button type="submit" id="saveEditEntry" class="btn btn--primary">Save changes</button></div></form></section>`;
+        <div class="page-actions edit-actions"><button type="button" id="cancelEditEntry" class="btn">Cancel</button><button type="submit" id="saveEditEntry" class="btn btn--primary">Save Changes</button></div></form></section>`;
     document.body.appendChild(editOverlay);
     const editForm = editOverlay.querySelector("#editEntryForm");
     const editFieldsContainer = editOverlay.querySelector("#editEntryFields");
@@ -2383,10 +2385,10 @@ function initDashboardPage() {
         if (!hasUnsavedEdits()) { closeEditEntry(); return; }
         askingToSave = true;
         const choice = await showConfirmDialog({
-            title: "Save changes?",
+            title: "Save Changes?",
             message: "You have unsaved changes to this entry.",
-            confirmLabel: "Save changes",
-            cancelLabel: "Keep editing",
+            confirmLabel: "Save Changes",
+            cancelLabel: "Keep Editing",
             extraLabel: "Discard"
         });
         askingToSave = false;
@@ -2433,7 +2435,7 @@ function initDashboardPage() {
             notify(editOverlay.querySelector("#editEntryError"), error.message || "Could not update this entry.", "error");
         } finally {
             saveButton.disabled = false;
-            saveButton.textContent = "Save changes";
+            saveButton.textContent = "Save Changes";
         }
     });
 
@@ -2557,8 +2559,8 @@ function initDashboardPage() {
         const isResetAction = Boolean(button.dataset.resetEntry);
         const isDeleteAction = Boolean(button.dataset.deleteGuest);
 
-        if (isResetAction && !(await showConfirmDialog({ title: "Undo check-in?", message: "Undo this check-in? The pass will work again.", confirmLabel: "Undo check-in" }))) return;
-        if (isDeleteAction && !(await showConfirmDialog({ title: "Delete guest?", message: "Are you sure you want to delete this guest? This cannot be undone.", confirmLabel: "Delete", danger: true }))) return;
+        if (isResetAction && !(await showConfirmDialog({ title: "Undo Check-In?", message: "Undo this check-in? The pass will work again.", confirmLabel: "Undo Check-In" }))) return;
+        if (isDeleteAction && !(await showConfirmDialog({ title: "Delete Guest?", message: "Are you sure you want to delete this guest? This cannot be undone.", confirmLabel: "Delete", danger: true }))) return;
 
         const defaultHtml = button.innerHTML;
         button.disabled = true;
@@ -2597,7 +2599,7 @@ function initDashboardPage() {
                 renderGuests(guests, activeFilter);
                 updateAdminStats(guests);
                 setMessage(message, data.message, "success");
-                showToast("info", data.message, { title: "Check-in undone" });
+                showToast("info", data.message, { title: "Check-In Undone" });
                 return;
             }
 
@@ -2648,7 +2650,7 @@ function initDashboardPage() {
             return;
         }
         if (mode === "replace" && !(await showConfirmDialog({
-            title: "Replace all data?",
+            title: "Replace All Data?",
             message: "This will permanently replace all current entry records and restore app settings from this JSON backup. Continue?",
             confirmLabel: "Replace",
             danger: true
@@ -2670,7 +2672,7 @@ function initDashboardPage() {
             const response = await authFetch("/import-json", { method: "POST", body: formData });
             const data = await parseJsonResponse(response);
             const summary = `${data.message || "Import completed."} Imported ${data.imported} record(s); skipped ${data.skipped}.`;
-            notify(message, summary, "success", { title: "Import complete" });
+            notify(message, summary, "success", { title: "Import Complete" });
             await loadGuests();
         } catch (error) {
             notify(message, error.message || "JSON import failed. No data was changed.", "error");
@@ -2700,7 +2702,7 @@ function initDashboardPage() {
             link.click();
             link.remove();
             window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
-            notify(message, "Complete JSON backup exported, including entry records and app settings.", "success", { title: "Backup exported" });
+            notify(message, "Complete JSON backup exported, including entry records and app settings.", "success", { title: "Backup Exported" });
         } catch (error) {
             notify(message, error.message || "JSON backup failed.", "error");
         } finally {

@@ -34,35 +34,25 @@
     document.addEventListener("DOMContentLoaded", function () {
         if (!config) return;
         try {
+            /* The app name and logo are fixed ("Entry Desk" and /static/logo.png) and never come from settings. */
             var eventName = config.event_name || "Entry Desk";
-            document.querySelectorAll(".brand-name").forEach(function (node) {
-                node.textContent = eventName;
-            });
-            document.querySelectorAll(".ticket-head strong").forEach(function (node) {
-                node.textContent = eventName || "Event";
-            });
             document.querySelectorAll(".ticket-head span").forEach(function (node) {
                 node.textContent = config.organization_name || "";
             });
-            if (config.logo_url) {
-                document.querySelectorAll(".brand img, .ticket-head img, .auth-card > img").forEach(function (img) {
-                    img.src = config.logo_url;
-                });
-            }
             var page = document.body.dataset.page;
             if (page === "registration") {
                 var heading = document.querySelector(".page-head h1");
                 var description = document.querySelector(".page-head p");
-                if (heading) heading.textContent = eventName || "Register a participant";
+                if (heading) heading.textContent = eventName || "Register a Participant";
                 if (description) description.textContent = config.event_description || "Register to receive a QR entry pass.";
             } else if (page === "scanner") {
                 var scanHeading = document.querySelector(".page-head h1");
                 var scanDescription = document.querySelector(".page-head p");
-                if (scanHeading) scanHeading.textContent = "Scan entry passes";
+                if (scanHeading) scanHeading.textContent = "Scan Entry Passes";
                 if (scanDescription) scanDescription.textContent = "Checking in guests for " + eventName + ". Each pass works once.";
             }
-            var titlePrefix = page === "settings" ? "Settings" : page === "scanner" ? "Scanner" : page === "dashboard" ? "Dashboard" : page === "registration" ? "Register" : page === "notfound" ? "Page not found" : "Home";
-            document.title = titlePrefix + " - " + eventName;
+            var titlePrefix = page === "settings" ? "Settings" : page === "scanner" ? "Scanner" : page === "dashboard" ? "Dashboard" : page === "registration" ? "Register" : page === "notfound" ? "Page Not Found" : "Home";
+            document.title = titlePrefix + " - Entry Desk";
         } catch (e) {
             /* The fresh public config will still be applied by script.js. */
         }
@@ -81,11 +71,11 @@
     <main class="page">
         <div class="reg-layout">
             <section class="panel home-intro">
-                <h1>Event check-in, made simple.</h1>
+                <h1>Event Check-In, Made Simple.</h1>
                 <p>Entry Desk helps your team register attendees, issue individual QR passes, and verify entry at the gate. Registration details and attendance stay together in one place.</p>
                 <div class="page-actions">
-                    <a class="btn btn--primary" href="/register">Register a guest <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-                    <a class="btn" href="/scanner">Open scanner</a>
+                    <a class="btn btn--primary" href="/register">Register a Guest <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+                    <a class="btn" href="/scanner">Open Scanner</a>
                     <a class="btn" href="/dashboard">Dashboard</a>
                 </div>
             </section>
@@ -104,38 +94,38 @@
 
         <section class="home-section">
             <div class="page-head"><div>
-                <h2>Everything you need at the gate</h2>
+                <h2>Everything You Need at the Gate</h2>
                 <p>From the first registration to the final attendance count.</p>
             </div></div>
             <div class="feature-grid">
                 <article class="panel feature-card">
                     <div class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-3A3.5 3.5 0 0 0 5 17.5V19"/><circle cx="10" cy="8" r="3.2"/><path d="M19 8v5M16.5 10.5h5"/></svg></div>
-                    <h3>Flexible registration</h3>
+                    <h3>Flexible Registration</h3>
                     <p>Collect attendee names and configurable custom fields to suit your event.</p>
                 </article>
                 <article class="panel feature-card">
                     <div class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2M14 20h2M20 14v2"/></svg></div>
-                    <h3>Individual QR passes</h3>
+                    <h3>Individual QR Passes</h3>
                     <p>Issue a unique, single-use QR pass per registration, ready to download.</p>
                 </article>
                 <article class="panel feature-card">
                     <div class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
-                    <h3>Fast entry verification</h3>
+                    <h3>Fast Entry Verification</h3>
                     <p>Scan a pass at the gate and see at once whether it is valid or already used.</p>
                 </article>
                 <article class="panel feature-card">
                     <div class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg></div>
-                    <h3>Live attendance dashboard</h3>
+                    <h3>Live Attendance Dashboard</h3>
                     <p>Track registered, entered and remaining attendees with search and filters.</p>
                 </article>
                 <article class="panel feature-card">
                     <div class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg></div>
-                    <h3>JSON data backup</h3>
+                    <h3>JSON Data Backup</h3>
                     <p>Export a complete JSON backup or restore attendee records and event settings from a JSON file.</p>
                 </article>
                 <article class="panel feature-card">
                     <div class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></div>
-                    <h3>Event customization</h3>
+                    <h3>Event Customization</h3>
                     <p>Set event details, branding, registration fields and scanner feedback.</p>
                 </article>
             </div>
@@ -143,16 +133,16 @@
 
         <section class="home-section">
             <div class="page-head"><div>
-                <h2>How it works</h2>
+                <h2>How It Works</h2>
                 <p>A straightforward workflow for organizers and attendees.</p>
             </div></div>
             <ol class="home-steps">
                 <li class="panel"><h3>Register</h3><p>Enter attendee details and issue a QR pass from the registration form.</p></li>
-                <li class="panel"><h3>Share the pass</h3><p>Download the generated QR code and give it to the attendee.</p></li>
-                <li class="panel"><h3>Scan at entry</h3><p>Verify the pass at the gate and follow attendance on the dashboard.</p></li>
+                <li class="panel"><h3>Share the Pass</h3><p>Download the generated QR code and give it to the attendee.</p></li>
+                <li class="panel"><h3>Scan at Entry</h3><p>Verify the pass at the gate and follow attendance on the dashboard.</p></li>
             </ol>
         </section>
     </main>
-    <script src="/static/script.js?v=20261215-40"></script>
+    <script src="/static/script.js?v=20261216-41"></script>
 </body>
 </html>

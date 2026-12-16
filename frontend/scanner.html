@@ -29,35 +29,25 @@
     document.addEventListener("DOMContentLoaded", function () {
         if (!config) return;
         try {
+            /* The app name and logo are fixed ("Entry Desk" and /static/logo.png) and never come from settings. */
             var eventName = config.event_name || "Entry Desk";
-            document.querySelectorAll(".brand-name").forEach(function (node) {
-                node.textContent = eventName;
-            });
-            document.querySelectorAll(".ticket-head strong").forEach(function (node) {
-                node.textContent = eventName || "Event";
-            });
             document.querySelectorAll(".ticket-head span").forEach(function (node) {
                 node.textContent = config.organization_name || "";
             });
-            if (config.logo_url) {
-                document.querySelectorAll(".brand img, .ticket-head img, .auth-card > img").forEach(function (img) {
-                    img.src = config.logo_url;
-                });
-            }
             var page = document.body.dataset.page;
             if (page === "registration") {
                 var heading = document.querySelector(".page-head h1");
                 var description = document.querySelector(".page-head p");
-                if (heading) heading.textContent = eventName || "Register a participant";
+                if (heading) heading.textContent = eventName || "Register a Participant";
                 if (description) description.textContent = config.event_description || "Register to receive a QR entry pass.";
             } else if (page === "scanner") {
                 var scanHeading = document.querySelector(".page-head h1");
                 var scanDescription = document.querySelector(".page-head p");
-                if (scanHeading) scanHeading.textContent = "Scan entry passes";
+                if (scanHeading) scanHeading.textContent = "Scan Entry Passes";
                 if (scanDescription) scanDescription.textContent = "Checking in guests for " + eventName + ". Each pass works once.";
             }
-            var titlePrefix = page === "settings" ? "Settings" : page === "scanner" ? "Scanner" : page === "dashboard" ? "Dashboard" : page === "registration" ? "Register" : page === "notfound" ? "Page not found" : "Home";
-            document.title = titlePrefix + " - " + eventName;
+            var titlePrefix = page === "settings" ? "Settings" : page === "scanner" ? "Scanner" : page === "dashboard" ? "Dashboard" : page === "registration" ? "Register" : page === "notfound" ? "Page Not Found" : "Home";
+            document.title = titlePrefix + " - Entry Desk";
         } catch (e) {
             /* The fresh public config will still be applied by script.js. */
         }
@@ -71,7 +61,7 @@
     <div id="loginOverlay" class="auth-overlay" style="display: none;">
         <div class="auth-card">
             <img src="/static/logo.png" alt="">
-            <h2>Unlock the entry desk</h2>
+            <h2>Unlock the Entry Desk</h2>
             <p>Enter the staff password to continue.</p>
             <form id="authForm" class="auth-form">
                 <label class="field">Password
@@ -93,27 +83,27 @@
         </header>
         <div class="page">
             <div class="page-head"><div>
-                <h1>Scan entry passes</h1>
+                <h1>Scan Entry Passes</h1>
                 <p>Point the camera at a QR pass. Each pass works once.</p>
             </div></div>
             <div class="scanner-stage">
                 <section class="scanner-panel">
                     <div class="scanner-top">
-                        <span id="cameraPill" class="live-pill is-off">Starting camera</span>
-                        <button id="switchCameraButton" type="button" class="btn btn--sm">Switch camera</button>
+                        <span id="cameraPill" class="live-pill is-off">Starting Camera</span>
+                        <button id="switchCameraButton" type="button" class="btn btn--sm">Switch Camera</button>
                     </div>
                     <div id="scannerViewport" class="scanner-viewport"></div>
                     <div id="scannerHint" class="inline-meta">Allow camera access to begin scanning.</div>
                 </section>
                 <section id="scanStatus" class="scan-status neutral" aria-live="assertive">
                     <div class="scan-icon"><svg class="i-ready" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/></svg><svg class="i-valid" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><svg class="i-used" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg><svg class="i-invalid" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></div>
-                    <h3 id="scanTitle">Ready to scan</h3>
+                    <h3 id="scanTitle">Ready to Scan</h3>
                     <p id="scanMessage">The result of each scan shows here.</p>
                 </section>
             </div>
         </div>
     </div>
 
-    <script src="/static/script.js?v=20261215-40"></script>
+    <script src="/static/script.js?v=20261216-41"></script>
 </body>
 </html>
