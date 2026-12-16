@@ -124,8 +124,8 @@ input[type="search"]::-webkit-search-cancel-button{cursor:pointer}
 .auth-card p{color:var(--ink-2);margin-top:6px}
 .auth-form{display:grid;gap:14px;margin-top:24px}
 .auth-error{color:var(--bad);font-weight:600;font-size:.9rem;min-height:1.2em}
-.auth-links{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
-.auth-links a{color:var(--ink-2);font-weight:600;font-size:.9rem}
+.auth-links{display:flex;flex-wrap:nowrap;justify-content:center;gap:clamp(8px,2.8vw,18px);white-space:nowrap;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.auth-links a{color:var(--ink-2);font-weight:600;font-size:clamp(.72rem,3.6vw,.9rem)}
 .auth-links a:hover{color:var(--brand)}
 .auth-links a[aria-current="page"]{color:var(--brand)}
 .password-wrap{position:relative;display:block}
