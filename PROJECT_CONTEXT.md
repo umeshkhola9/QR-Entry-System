@@ -27,7 +27,7 @@ Locate code by **function name** (`grep -n "name" file`), not by line number.
 - **Purpose:** event entry management. Attendees self-register (public by default) and receive a unique single-use QR pass. Staff (one shared admin password) scan passes at the gate, manage the guest list (manual check-in, undo, edit, delete, WhatsApp share, JSON backup/restore) and configure event details, branding, registration fields and scanner feedback.
 - **Architecture:** one FastAPI process serves the JSON API, the HTML pages and the static frontend (same origin). No frontend build step.
 - **Users:** public (Home, Register); staff (Scanner, Dashboard, Settings).
-- **Built-in defaults:** event name "Entry Desk", organization "Your Organization", UI brand fallback "Entry Desk"; all overridden by saved settings.
+- **Built-in defaults:** event name "Entry Desk", organization "Your Organization", The app name "Entry Desk" and the logo `/static/logo.png` are **fixed branding** (`APP_NAME`, `APP_LOGO` in `script.js`) and are never changed by settings; event name, organization and the other settings are overridden by saved settings.
 
 ---
 
@@ -108,7 +108,7 @@ Singleton row `id=1`; `config` (JSON, NOT NULL) holds the settings object.
 `Base.metadata.create_all` creates missing tables at import of `main.py`. There is no migration tool or in-place schema patching: a schema change must be applied manually (or the table recreated).
 
 ### Settings object (`app_settings.config`)
-Keys (all defined in `DEFAULT_SETTINGS`): `event_name`, `organization_name`, `event_date`, `event_location`, `event_description`, `logo_url`, `brand_color`, `theme` (`system|light|dark`), `registration_open`, `scanner_sound`, `scanner_vibration`, `scanner_guest_popup` (bool, default false), `protect_register` (bool, default false), `protect_scanner`, `protect_dashboard` (bool, default true), `custom_fields` (list), `search_field` (computed). `get_settings` returns only these keys (unknown keys stored in old rows are dropped on read).
+Keys (all defined in `DEFAULT_SETTINGS`): `event_name`, `organization_name`, `event_date`, `event_location`, `event_description`, `logo_url` (always forced to `/static/logo.png` by `clean_settings`), `brand_color`, `theme` (`system|light|dark`), `registration_open`, `scanner_sound`, `scanner_vibration`, `scanner_guest_popup` (bool, default false), `protect_register` (bool, default false), `protect_scanner`, `protect_dashboard` (bool, default true), `custom_fields` (list), `search_field` (computed). `get_settings` returns only these keys (unknown keys stored in old rows are dropped on read).
 
 ### Custom field object (validated in `clean_settings`)
 - `key`: first letter forced uppercase; regex `[A-Z][A-Za-z0-9_]{0,39}`; not `name` / `extra_data` (case-insensitive); unique case-insensitively.
@@ -217,7 +217,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `DEFAULT_SETTINGS` | main.py | settings defaults and the set of valid keys | `get_settings`, `clean_settings` |
 | `renumber_guests`, `next_guest_id`, `get_guest_checked` | main.py | keep ids 1..N; next free id; load by id and confirm `token` (409 on mismatch) | startup, register, delete, import, manual/reset/edit |
 | `get_settings(db)` | main.py | load row id=1 (create if missing), merge known keys over defaults | `public_config`, `read_settings`, `_register_guest`, `edit_guest` |
-| `clean_settings(payload)` | main.py | validate/normalise all settings, custom fields, logo URL (local `/path` or http(s)), hex colour, search-field rules | `update_settings` |
+| `clean_settings(payload)` | main.py | validate/normalise all settings, custom fields, logo forced to the fixed default, hex colour, search-field rules | `update_settings` |
 | `security_middleware` | main.py | body-size guard + security headers | every request |
 | `custom_404_handler` | main.py | serves `404.html` | all 404s |
 | `render_page(filename, db)`, `PUBLIC_CONFIG_KEYS` | main.py | serves one of the five pages with the current public settings built in: inserts, right after `<head>`, a script that writes the `/public-config` object (same keys as `PUBLIC_CONFIG_KEYS`, `<` `>` `&` U+2028/2029 escaped) into `localStorage.entryDeskPublicConfig`, adds the class `app-loading` to `<html>` (removed by `revealApp` in `script.js`, or by a 3 s timer in the same script) and replaces `src="/static/logo.png"` in the HTML with the configured `logo_url` (HTML-escaped). Responds with `Cache-Control: no-store`. Any error (DB, file) falls back to the plain `FileResponse` | `serve_home`, `serve_registration`, `serve_scanner`, `serve_dashboard`, `serve_settings` |
@@ -265,7 +265,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `queueToast(type, message)`, `flushQueuedToast()` | store one toast in `sessionStorage.pendingToast` before a reload (lock page, expired session); shown on the next `DOMContentLoaded` |
 | `showGuestPopup(guest)`, `closeGuestPopup` | scanner guest details modal (name + custom fields, cross close button bottom middle, Esc also closes); opened by `verifyToken` when `/verify` returns `guest` |
 | `playToneSequence`, `vibratePattern`, `playScannerFeedback(status)` | scan sound / vibration per VALID / USED / other, honouring `scanner_sound` / `scanner_vibration` |
-| `enableSessionLockButtons` | `[data-lock-session]` buttons clear the token, queue an info toast and reload |
+| `enableSessionLockButtons` | `[data-lock-session]` buttons (the **Lock Pages Now** button in the **Lock the Pages** card on Settings) clear the token, queue an info toast ("Pages locked.") and reload |
 | `showSessionContinueModal` | Continue / Log out after a refresh |
 | `addPasswordToggle` | Show/Hide on the password field |
 | `protectPage(onAuthorized)` | login overlay, token check, POST `/login`, runs page init once authorized |
@@ -275,7 +275,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `nameHeaderCell`, `applyNameColumnLock`, `toggleNameColumnLock` | the Name `<th>` with its Lock / Unlock button (`[data-name-lock]`, used by `renderGuests` and `renderGuestSkeleton`); toggles `table.name-locked`; locked unless `entryDeskNameLocked` is `"false"`; click is delegated on `#guestsTableHead` in `initDashboardPage` |
 | `renderGuestSkeleton(fields, rows)` | placeholder table head and `.skeleton-row` rows (default 5) with the same `data-col` cells as `renderGuests`, so the desktop table and phone cards keep their shape |
 | `applyBrandColor(color)` | sets `--brand` and `--on-brand` by luminance |
-| `applyAppConfig()` | brand, theme, logo, titles; registration heading/meta; closed-registration lock; scanner heading |
+| `applyAppConfig()` | theme, brand colour, fixed app name/logo/titles (`APP_NAME`, `APP_LOGO`); registration heading/meta; closed-registration lock; scanner heading |
 | `renderCustomRegistrationFields(fields)` | builds inputs (`name="custom_<Key>"`, `data-custom-key`) before the submit button; a `required` field's label (never a checkbox) is followed directly (no space) by a red `*` (`<span class="required-mark">`, colour `var(--bad)`) |
 | `requiredLabel(field)` | escaped label HTML for the dashboard Edit popup; when `field.required` it returns one inline `<span>` holding the label and the red `.required-mark` `*` with no space (`Phone No*`), so the star never wraps onto its own line in the grid-layout `.field` label (the built-in Name label there always has it, built the same way) |
 | `customFieldEditorRow(field)` | compact row in Settings: grip handle (`data-drag-handle`) + field label + Edit + Remove (`data-edit-field`, `data-remove-field`, `data-field-key`) |
@@ -343,7 +343,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | Dashboard table, stats, search, filters | `get_guests` | `renderGuests`, `updateAdminStats`, `setActiveFilterButton`, `loadGuests` |
 | WhatsApp share | – | share branch in the `initDashboardPage` click handler |
 | JSON backup / restore | `export_json_backup`, `import_json_backup` | `initDashboardPage` import/export handlers; buttons in `dashboard.html` |
-| Event settings (name, date, location, description, logo) | `get_settings`, `clean_settings`, `/api/settings`, `/public-config` | `settings.html`, `initSettingsPage`, `applyAppConfig`, `loadPublicConfig` |
+| Event settings (name, date, location, description; logo is fixed) | `get_settings`, `clean_settings`, `/api/settings`, `/public-config` | `settings.html`, `initSettingsPage`, `applyAppConfig`, `loadPublicConfig` |
 | Brand colour | `clean_settings` (hex) | `applyBrandColor`, `style.css` `--brand*`, head bootstrap scripts |
 | Theme light / dark / system | `clean_settings` (`theme`) | `applyTheme`, `loadTheme`, `listenForSystemTheme`, `style.css` `html[data-theme="dark"]` |
 | Open / close registration | `registration_open`, `_register_guest` (403) | `applyAppConfig` (disables the form) |
@@ -363,7 +363,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 - **register.html:** `#registrationForm` (input `name="name"`, placeholder "Enter Your Name"), `#registrationSubmit`, `#registrationMessage`, `#registrationResult` (`data-state` empty/issued), `#qrImage`, `#ticketName`, `#resultToken`, `#downloadQrButton`.
 - **scanner.html:** `#cameraPill`, `#switchCameraButton`, `#scannerViewport`, `#scannerHint`, `#scanStatus`, `#scanTitle`, `#scanMessage`, `.scanner-panel`.
 - **dashboard.html:** `#importJsonInput`, `#importJsonButton`, `#downloadJsonButton`, `#refreshGuests`, `#statTotal`, `#statUsed`, `#statRemaining`, `#statPercent`, `#statProgress`, `#searchRoll`, `.filter-chip[data-filter]`, `#adminMessage`, `#guestsTableHead`, `#guestsTableBody`. The Edit modal (`#editEntryOverlay` etc.) is created by JS.
-- **settings.html:** `#settingsForm` (controls named `event_name, organization_name, event_date, event_location, event_description, logo_url, theme, brand_color, registration_open, scanner_sound, scanner_vibration, scanner_guest_popup, protect_register, protect_scanner, protect_dashboard`; the last three are checkboxes in `#protectionSection`), `#customFieldsEditor` (list of label + Edit + Remove rows), `#addCustomField`, `#customFieldCount`, `#discardSettingsButton`, `#saveSettingsButton`, `#settingsMessage`, `#settingsDirtyLabel`, `#saveBarTitle`, `#saveBarHint`, `#brandColorValue`, `#summaryEventName`, `#summaryEventMeta`, `#summaryRegistration`, `#summaryFields`, `#summarySound`, `#summaryVibration`, `#summaryGuestPopup`.
+- **settings.html:** `#settingsForm` (controls named `event_name, organization_name, event_date, event_location, event_description, theme, brand_color, registration_open, scanner_sound, scanner_vibration, scanner_guest_popup, protect_register, protect_scanner, protect_dashboard`; the last three are checkboxes in `#protectionSection`), `#customFieldsEditor` (list of label + Edit + Remove rows), `#addCustomField`, `#customFieldCount`, `#discardSettingsButton`, `#saveSettingsButton`, `#settingsMessage`, `#settingsDirtyLabel`, `#saveBarTitle`, `#saveBarHint`, `#brandColorValue`, `#summaryEventName`, `#summaryEventMeta`, `#summaryRegistration`, `#summaryFields`, `#summarySound`, `#summaryVibration`, `#summaryGuestPopup`.
 
 ---
 
@@ -407,6 +407,11 @@ uvicorn backend.main:app --reload
 | Registration page shows old fields after saving settings | Public config is cached in `localStorage.entryDeskPublicConfig` and refreshed on each load. |
 
 ---
+
+## 11b. Conventions: fixed branding and text style
+
+- **Fixed branding:** `.brand` (logo + name), `.ticket-head img/strong`, `.auth-card > img` and `document.title` always use `APP_NAME` / `APP_LOGO`. `render_page` no longer swaps the logo, and the head bootstrap scripts no longer touch the name or logo. Only `.ticket-head span` (organization) and the registration/scanner headings still follow settings.
+- **Text style:** buttons, headings, titles, toast titles, dialog titles, table headers and field labels are Title Case; descriptions, hints, placeholders and messages are sentence case. Keep this when adding text, in `*.html`, `script.js` and `main.py` (no `text-transform` in CSS). Button names mentioned inside descriptions use the button's exact label (for example "Save Settings").
 
 ## 12. Known limitations
 

@@ -12,7 +12,7 @@ A **FastAPI + PostgreSQL/SQLite** web application for managing guest registratio
 - **Admin Dashboard** — View live stats (total, used, remaining), search by your chosen unique field (or Name if no field is unique), filter by status, manually mark/reset entries, and delete records.
 - **Gap-free Guest IDs** — IDs are always 1, 2, 3 … N and are renumbered automatically after a delete or import. The QR token never changes, so issued passes keep working.
 - **JSON Backup & Restore** — Export all guest records and app settings to a JSON backup, then import it in ADD or REPLACE mode.
-- **Page Protection** — Home is always open and Settings is always locked. In **Settings → Page protection**, tick which of Register, Scanner and Dashboard require the staff password (default: Scanner and Dashboard), then click **Save settings**. The ticked pages lock immediately: the server starts asking for the password at once, and a page that is already open (unprotected) locks within about 10 seconds. The choice survives a refresh or a closed window.
+- **Page Protection** — Home is always open and Settings is always locked. In **Settings → Page Protection**, tick which of Register, Scanner and Dashboard require the staff password (default: Scanner and Dashboard), then click **Save settings**. The ticked pages lock immediately: the server starts asking for the password at once, and a page that is already open (unprotected) locks within about 10 seconds. The choice survives a refresh or a closed window.
 - **Lockable Name Column** — On desktop-size screens the dashboard’s Name column stays in place while the table scrolls sideways. The Lock / Unlock button in the Name header turns this on or off, and the browser remembers the choice.
 - **Skeleton Loading** — Animated placeholders while a page starts, the dashboard loads or refreshes, settings load, the camera starts and a QR image downloads. Follows the light/dark theme and stays still when reduced motion is turned on.
 - **Theme Support** — Light, dark, and system-based themes, adjustable from the Settings page.
@@ -105,7 +105,7 @@ Toasts give instant feedback for every action. Each type has its own colour, ico
 | `success` | Green, check | Entry allowed, pass issued, settings saved, signed in, guest deleted, import/export done | 3.8 s |
 | `error` | Red, cross | Invalid QR, failed requests, wrong password, camera unavailable, session expired | 6.5 s |
 | `warning` | Amber, triangle | Already-used pass, registration closed, offline | 5.5 s |
-| `info` | Brand colour, "i" | Scanner ready, page locked, logged out, import cancelled, check-in undone | 4.2 s |
+| `info` | Brand colour, "i" | Scanner ready, pages locked, logged out, import cancelled, check-in undone | 4.2 s |
 
 **Behaviour:** desktop/tablet shows toasts top-right; phones (≤720px) show them full width below the header, safe-area aware. Hover, touch or focus pauses the timer; tap ✕ or swipe sideways to dismiss. A maximum of 4 show at once and identical messages are not duplicated. `prefers-reduced-motion` is respected.
 
@@ -115,7 +115,7 @@ Toasts give instant feedback for every action. Each type has its own colour, ico
 showToast("success", "Saved.");                       // type, message
 showToast("error", err.message, { title: "Upload failed", duration: 8000 });
 notify(messageElement, "Saved.", "success");          // inline message + toast
-queueToast("info", "Page locked.");                   // shown after the next page reload
+queueToast("info", "Pages locked.");                   // shown after the next page reload
 ```
 
 Styles live at the end of `frontend/style.css` (`.toast-region`, `.toast`, `.toast--success|error|warning|info`).
@@ -198,7 +198,7 @@ https://sochit.dpdns.org/
 The Settings page now stores event configuration in the database and applies it to the registration page and QR scanner.
 
 Settings include:
-- Event name, organization, date, location, description, and logo image path/URL.
+- Event name, organization, date, location and description. The app name (**Entry Desk**) and logo are fixed and cannot be changed from Settings.
 - Theme and primary brand color.
 - Registration open/closed switch.
 - Additional custom registration fields (text, email, phone, number, dropdown, date, or checkbox), including required fields. A checkbox field has two text boxes: the text shown when the box is ticked (true) and when it is not (false). Its minimum and maximum length are set automatically from the shorter and longer of those two texts, and Placeholder, Help text, length limits and Custom validation pattern are hidden for it. The **Required** option is hidden too: a checkbox is never required and is always saved as `false` (unticked) unless the guest ticks it, which saves `true`. Guests that have no stored value for a checkbox are shown with the false text.
@@ -211,16 +211,16 @@ Settings include:
 3. Change the event information and registration/scanner options.
 4. Use **Add custom field** to collect extra participant information. Field keys should start with a lowercase letter and use only lowercase letters, numbers, and underscores (for example, `department`). Dropdown options are comma-separated.
 5. To change the order of the fields, drag the dots (grip handle) on the left of a field in **Registration fields** up or down, then release. On a keyboard, focus the grip handle and press the Up / Down arrow keys.
-6. Click **Save settings**. New registrations will use the updated form and settings; the saved field order is used by the registration form, the dashboard Edit form and table columns, and the scanner guest details.
+6. Click **Save Settings**. New registrations will use the updated form and settings; the saved field order is used by the registration form, the dashboard Edit form and table columns, and the scanner guest details.
 
-Settings are persisted in the `app_settings` database table. The default event name is **Entry Desk**. Extra registration values are stored as JSON in each guest's `extra_data` field and included in JSON backups. Existing guest fields and records are retained. The backend enforces the registration-open switch and required custom fields; the UI alone is not relied on for these checks.
+Settings are persisted in the `app_settings` database table. The default event name is **Entry Desk**. The app name and logo shown in the header, entry pass and unlock screens are always **Entry Desk** and `/static/logo.png`, whatever the settings say. Extra registration values are stored as JSON in each guest's `extra_data` field and included in JSON backups. Existing guest fields and records are retained. The backend enforces the registration-open switch and required custom fields; the UI alone is not relied on for these checks.
 
 The settings API is `GET /api/settings` and `PUT /api/settings` (admin-authenticated). `GET /public-config` exposes only the event settings needed by public-facing pages.
 
 ### UI/UX improvements in the refined Option A build
 - Settings are grouped into clearer sections with a live event summary and branding preview.
 - The save area shows unsaved/saved state; navigation prompts before losing unsaved changes.
-- Discard changes reloads the last saved configuration from the server.
+- Discard Changes reloads the last saved configuration from the server.
 - Custom fields have clearer labels, unique-key validation, dropdown-option validation, a field count, and a mobile-friendly layout.
 - Theme and brand color preview update while editing; the brand button text adjusts for contrast.
 - Save errors remain visible, and settings cannot be saved while a required value is invalid.
@@ -264,3 +264,9 @@ Use **Export JSON** on the admin dashboard to download (as `Entry_Desk_Backup.js
 ## Render deployment note (PostgreSQL driver fix)
 
 The backend uses the `psycopg2` driver (`psycopg2-binary` in `requirements.txt`). Standard `postgres://` and `postgresql://` URLs, including those from Render, are switched to it automatically. For deployment, commit and push the updated project files to the connected GitHub repository, then use Render **Manual Deploy → Deploy latest commit**. Verify the deploy log checks out the new commit and installs `psycopg2-binary`.
+
+## Fixed branding and text style
+
+- **Fixed branding:** the app name (**Entry Desk**) and the logo (`/static/logo.png`) are the same on every page — header, entry pass, unlock screen, 404 page and browser tab title. They are constants (`APP_NAME` and `APP_LOGO` in `script.js`), and the server ignores any `logo_url` sent by Settings or found in an imported backup.
+- **Lock the Pages:** the Settings page has a **Lock the Pages** card with a **Lock Pages Now** button. It signs staff out on this device, so Settings and every page you protected ask for the staff password again.
+- **Text style:** buttons, headings, titles and field labels use Title Case. Descriptions, hints, placeholders and messages use sentence case. This is written directly in the HTML, JS and Python files, not applied with CSS.
