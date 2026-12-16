@@ -2707,7 +2707,7 @@ function initDashboardPage() {
             notify(message, error.message || "JSON backup failed.", "error");
         } finally {
             downloadJsonButton.disabled = false;
-            downloadJsonButton.textContent = "Export JSON";
+            downloadJsonButton.textContent = "Export";
         }
     });
 
