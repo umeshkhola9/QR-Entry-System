@@ -38,7 +38,23 @@ from backend.schemas import (
     VerifyQRRequest,
     VerifyQRResponse,
 )
-from backend.utils import generate_qr_image, generate_token, is_valid_token
+from backend.import_check import check_backup, parse_json_text
+from backend.utils import (
+    CHECKBOX_DEFAULT_FALSE_TEXT,
+    CHECKBOX_DEFAULT_TRUE_TEXT,
+    DATE_DEFAULT_FORMAT,
+    DATE_FORMATS,
+    DEFAULT_PLACEHOLDERS,
+    date_field_format,
+    date_fields_by_key,
+    date_format_length,
+    email_error,
+    format_date_text,
+    generate_qr_image,
+    generate_token,
+    is_valid_token,
+    parse_date_text,
+)
 
 validate_auth_config()
 
@@ -46,106 +62,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Serialises every operation that reads or changes guest ids.
 _guest_lock = threading.Lock()
-
-# Display formats offered for Date custom fields (stored values are always ISO YYYY-MM-DD).
-# "Month Name" is shown as a 3-letter month (e.g. Dec).
-DATE_FORMATS = ("YYYY-MM-DD", "DD-MM-YYYY", "DD/MM/YYYY", "YYYY/MM/DD", "DD.MM.YYYY", "YYYY.MM.DD", "DD-Month Name-YYYY", "YYYY-Month Name-DD")
-DATE_DEFAULT_PLACEHOLDER = "Enter date"
-# Default placeholder per input type (dropdown and checkbox have none). Used when a field has no placeholder.
-DEFAULT_PLACEHOLDERS = {
-    "text": "Enter your text",
-    "textarea": "Enter your text",
-    "number": "Enter your number",
-    "tel": "Enter your phone number",
-    "date": DATE_DEFAULT_PLACEHOLDER,
-    "email": "Enter your email",
-    "url": "Enter URL",
-}
-CHECKBOX_DEFAULT_TRUE_TEXT = "Yes"
-CHECKBOX_DEFAULT_FALSE_TEXT = "No"
-DATE_DEFAULT_FORMAT = "DD-Month Name-YYYY"
-MONTH_ABBREVIATIONS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-
-
-def date_format_length(date_format: str) -> int:
-    """Length of a date written in the given format (an unknown format means DD-Month Name-YYYY, length 11)."""
-    if date_format not in DATE_FORMATS:
-        date_format = DATE_DEFAULT_FORMAT
-    return len(date_format.replace("YYYY", "2026").replace("Month Name", "Dec").replace("MM", "12").replace("DD", "31"))
-
-
-def date_field_format(field: dict) -> str:
-    """The display format of a Date custom field (DD-Month Name-YYYY when none is stored)."""
-    value = field.get("pattern") if isinstance(field, dict) else None
-    return value if value in DATE_FORMATS else DATE_DEFAULT_FORMAT
-
-
-def date_fields_by_key(config: Any) -> dict:
-    """Map each Date custom field key in a settings config to its display format."""
-    fields = config.get("custom_fields") if isinstance(config, dict) else None
-    result = {}
-    if isinstance(fields, list):
-        for field in fields:
-            if isinstance(field, dict) and field.get("type") == "date" and isinstance(field.get("key"), str):
-                result[field["key"]] = date_field_format(field)
-    return result
-
-
-def format_date_text(value: Any, date_format: str) -> Any:
-    """Convert a stored ISO date (YYYY-MM-DD) to the display format; other values are returned unchanged."""
-    text = str(value).strip() if value is not None else ""
-    match = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", text)
-    if not match:
-        return value
-    year, month, day = match.groups()
-    try:
-        datetime(int(year), int(month), int(day))
-    except ValueError:
-        return value
-    if date_format not in DATE_FORMATS:
-        date_format = DATE_DEFAULT_FORMAT
-    return date_format.replace("YYYY", year).replace("Month Name", MONTH_ABBREVIATIONS[int(month) - 1]).replace("MM", month).replace("DD", day)
-
-
-def _parse_date_with_format(text: str, date_format: str):
-    pattern = ""
-    for part in re.split(r"(YYYY|Month Name|MM|DD)", date_format):
-        if part == "YYYY": pattern += r"(?P<y>\d{4})"
-        elif part == "MM": pattern += r"(?P<m>\d{2})"
-        elif part == "DD": pattern += r"(?P<d>\d{2})"
-        elif part == "Month Name": pattern += r"(?P<mon>[A-Za-z]{3,9})"
-        else: pattern += re.escape(part)
-    match = re.fullmatch(pattern, text)
-    if not match:
-        return None
-    groups = match.groupdict()
-    try:
-        if "mon" in groups:
-            names = [name.lower() for name in MONTH_ABBREVIATIONS]
-            if groups["mon"][:3].lower() not in names:
-                return None
-            month = names.index(groups["mon"][:3].lower()) + 1
-        else:
-            month = int(groups["m"])
-        return datetime(int(groups["y"]), month, int(groups["d"])).strftime("%Y-%m-%d")
-    except ValueError:
-        return None
-
-
-def parse_date_text(value: Any, preferred_format: str):
-    """Convert imported date text to ISO (YYYY-MM-DD). Accepts the field's own format first, then
-    DD-Month Name-YYYY, then every other offered format and plain ISO. Returns None when it is not a date."""
-    text = str(value).strip() if value is not None else ""
-    if not text:
-        return ""
-    candidates = [preferred_format, DATE_DEFAULT_FORMAT, *DATE_FORMATS]
-    for date_format in dict.fromkeys(candidates):
-        if date_format in DATE_FORMATS:
-            iso = _parse_date_with_format(text, date_format)
-            if iso:
-                return iso
-    return None
-
 
 def sanitize_input(value: str, field_name: str) -> str:
     cleaned = value.strip()
@@ -251,30 +167,6 @@ def get_settings(db: Session) -> dict:
     result = DEFAULT_SETTINGS.copy()
     result.update({key: value for key, value in (row.config or {}).items() if key in DEFAULT_SETTINGS})
     return result
-
-def email_error(value: str) -> str:
-    """Simple message for a wrong email, or "" if fine. Keep in step with emailError() in script.js."""
-    example = "Example: abc@gmail.com"
-    if re.search(r"\s", value):
-        return f"Remove the spaces from your email. {example}"
-    parts = value.split("@")
-    if len(parts) == 1:
-        return f"Your email needs an “@” sign. {example}"
-    if len(parts) > 2:
-        return f"Use only one “@” sign. {example}"
-    name, domain = parts
-    if not name:
-        return f"Type your email name before “@”. {example}"
-    if not domain:
-        return "Type the part after “@”, like gmail.com."
-    if "." not in domain:
-        return "Add a dot after “@”, like gmail.com."
-    if ".." in value or name.startswith(".") or name.endswith(".") or domain.startswith(".") or domain.endswith("."):
-        return f"Check the dots in your email. {example}"
-    if not re.fullmatch(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+", name) or not re.fullmatch(r"([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}", domain):
-        return f"This email doesn't look right. {example}"
-    return ""
-
 
 def clean_settings(payload: dict) -> dict:
     result = DEFAULT_SETTINGS.copy()
@@ -404,6 +296,7 @@ if _cors_origins:
 
 MAX_BODY_BYTES = 1_000_000  # default cap for every POST/PUT/PATCH request body
 IMPORT_JSON_PATH = "/import-json"
+CHECK_IMPORT_PATH = "/check-import"
 MAX_IMPORT_FILE_BYTES = 25 * 1024 * 1024  # JSON import file limit (enforced in import_json_backup)
 # Multipart envelope (boundaries, headers, the "mode" field) adds a little on top of the file.
 MAX_IMPORT_BODY_BYTES = MAX_IMPORT_FILE_BYTES + MAX_BODY_BYTES
@@ -413,7 +306,7 @@ MAX_IMPORT_BODY_BYTES = MAX_IMPORT_FILE_BYTES + MAX_BODY_BYTES
 async def security_middleware(request: Request, call_next):
     if request.method in ("POST", "PUT", "PATCH"):
         # Only the JSON import route gets the larger cap; all other routes keep 1 MB.
-        limit = MAX_IMPORT_BODY_BYTES if request.url.path == IMPORT_JSON_PATH else MAX_BODY_BYTES
+        limit = MAX_IMPORT_BODY_BYTES if request.url.path in (IMPORT_JSON_PATH, CHECK_IMPORT_PATH) else MAX_BODY_BYTES
         length = request.headers.get("content-length", "")
         if length.isdigit() and int(length) > limit:
             return JSONResponse({"detail": "Request body too large."}, status_code=413)
@@ -831,14 +724,8 @@ def export_json_backup(
     )
 
 
-@app.post("/import-json")
-async def import_json_backup(
-    file: UploadFile = File(...),
-    mode: str = Form(...),
-    db: Session = Depends(get_db),
-    _access: str = Depends(page_access("protect_dashboard")),
-) -> dict:
-    """Import JSON backups while preserving arbitrary dynamic fields."""
+async def read_import_file(file: UploadFile, mode: str):
+    """Validate the upload itself and return (mode, text)."""
     if not file.filename or Path(file.filename).suffix.lower() != ".json":
         raise HTTPException(status_code=400, detail="Only JSON files are supported.")
     mode = (mode or "").strip().lower()
@@ -850,9 +737,53 @@ async def import_json_backup(
     if len(raw) > MAX_IMPORT_FILE_BYTES:
         raise HTTPException(status_code=413, detail="JSON files must be smaller than 25 MB.")
     try:
-        backup = json.loads(raw.decode("utf-8-sig"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise HTTPException(status_code=400, detail="The file is not valid UTF-8 JSON.") from exc
+        return mode, raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=400, detail="The file is not valid UTF-8 text.") from exc
+
+
+def run_import_check(backup: Any, mode: str, access: str, db: Session) -> dict:
+    existing = db.execute(select(Guest.token, Guest.extra_data)).all()
+    return check_backup(
+        backup,
+        mode=mode,
+        settings_allowed=access == "admin",
+        current_settings=get_settings(db),
+        existing=[(row[0], row[1] or {}) for row in existing],
+    )
+
+
+@app.post("/check-import")
+async def check_import(
+    file: UploadFile = File(...),
+    mode: str = Form(...),
+    db: Session = Depends(get_db),
+    _access: str = Depends(page_access("protect_dashboard")),
+) -> dict:
+    """Check a backup and describe every problem with ways to fix it. Changes nothing."""
+    mode, text = await read_import_file(file, mode)
+    backup, syntax_error = parse_json_text(text)
+    if syntax_error:
+        return {"syntax_error": syntax_error, "issues": [], "total": 0, "records": 0}
+    return run_import_check(backup, mode, _access, db)
+
+
+@app.post("/import-json")
+async def import_json_backup(
+    file: UploadFile = File(...),
+    mode: str = Form(...),
+    db: Session = Depends(get_db),
+    _access: str = Depends(page_access("protect_dashboard")),
+) -> dict:
+    """Import JSON backups while preserving arbitrary dynamic fields."""
+    mode, text = await read_import_file(file, mode)
+    backup, syntax_error = parse_json_text(text)
+    if syntax_error:
+        raise HTTPException(status_code=400, detail=f"The file is not valid JSON (line {syntax_error['line']}).")
+    # Errors block the import; warnings were shown to the user and may be kept.
+    errors = [issue for issue in run_import_check(backup, mode, _access, db)["issues"] if issue["severity"] == "error"]
+    if errors:
+        raise HTTPException(status_code=400, detail=f"Fix the problems in this file first. {errors[0]['where']}: {errors[0]['message']}")
 
     # Accept this application's versioned export, a simple {"guests": [...]} file,
     # or a bare array of records.
@@ -885,7 +816,9 @@ async def import_json_backup(
         settings_config = None
     elif settings_config is not None:
         current = get_settings(db)
-        settings_config = {**settings_config, **{key: current[key] for key in PROTECT_KEYS}}
+        if mode == "replace":
+            # Store only validated, normalised settings.
+            settings_config = clean_settings({**settings_config, **{key: current[key] for key in PROTECT_KEYS}})
 
     parsed = []
     seen_tokens = set()
