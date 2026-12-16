@@ -50,7 +50,8 @@ QR-ENTRY-SYSTEM/
 │   ├── database.py           # engine, SessionLocal, Base, get_db
 │   ├── models.py             # Guest, AppSettings
 │   ├── schemas.py            # Pydantic request/response models
-│   └── utils.py              # token generation/validation, QR PNG generation
+│   ├── import_check.py       # validation of import files and suggested fixes
+│   └── utils.py              # tokens, QR images, date and email helpers
 └── frontend/                 # served at /static/* and via explicit page routes
     ├── index.html            # Home (marketing/landing, data-page="home")
     ├── register.html         # Public registration (data-page="registration")
@@ -58,7 +59,8 @@ QR-ENTRY-SYSTEM/
     ├── dashboard.html        # Staff dashboard (data-page="dashboard", protected)
     ├── settings.html         # Staff settings (data-page="settings", protected)
     ├── 404.html              # Custom not-found page (data-page="notfound")
-    ├── script.js             # ALL frontend logic (including the toast system)
+    ├── script.js             # main frontend logic (including the toast system)
+    ├── import-check.js       # step-by-step import fixing screens (dashboard)
     ├── style.css             # ALL styling (light/dark via html[data-theme]; toast styles at the end)
     └── logo.png              # 500×500 RGBA default logo (/static/logo.png)
 ```
@@ -94,6 +96,7 @@ Home and 404 are always open. Settings always requires the admin password. Regis
 | `DELETE` | `/guest/{guest_id}?token=` | Delete a guest record (admin, JWT required while Dashboard is protected) |
 | `GET` | `/export-json` | Export all guest records and app settings as a JSON backup (admin, JWT required while Dashboard is protected) |
 | `POST` | `/import-json` | Import a validated JSON backup in ADD or REPLACE mode (admin, JWT required while Dashboard is protected) |
+| `POST` | `/check-import` | Check a backup and list its problems without saving anything (same access as import) |
 | `GET` | `/health` | Health check endpoint used for uptime monitoring |
 
 ## 🔔 Toast Notifications
@@ -260,6 +263,15 @@ The backend validates field values during registration as well as the browser, s
 
 Use **Export JSON** on the admin dashboard to download (as `Entry_Desk_Backup.json`) all guest records, attendance history, custom/dynamic field values, and application settings. Use **Import JSON** to restore a backup, then tap **A – Add**, **R – Replace** or **C – Cancel** (no typing needed). ADD mode preserves current settings and skips existing QR tokens; REPLACE mode replaces entry records and restores settings when they are present in the file. Values of **Date** custom fields are exported and imported in the field's date format (DD-Month Name-YYYY by default, for example `31-Dec-2026`) and are stored internally as YYYY-MM-DD; on import DD-MM-YYYY and the other offered date formats are accepted, and a value that is not a valid date rejects the import with a clear message. Dynamic values are preserved in `extra_data`, including nested JSON values and fields unknown to the current form. Only `name` is required for an imported record, and a missing QR token is generated automatically. The importer accepts this app's versioned backup (`"format": "Entry_Desk_Backup"`, or `"qr-entry-system-backup"` in older files), a `{ "guests": [...] }` JSON object, or a bare JSON array of records. Back up current data before using REPLACE.
 
+
+### Import check and step-by-step fixing
+
+Every import is checked before anything is saved. A file with no problems imports as before. Otherwise a summary appears with **Fix the Problems** or **Cancel Import**, and you handle one problem at a time:
+
+- **Must fix:** the import is blocked until solved (for example a minimum length larger than the maximum, a missing name, two guests with one QR code, an unreadable date).
+- **Please review:** you may fix it or keep it (for example an entry time earlier than registration, or a repeated unique value).
+
+Each problem offers ready-made fixes or your own value, with **Undo Last Fix** and "do the same for all problems like this". A file with a typing mistake (bad JSON) can be corrected on screen. At the end you can **Import** or **Download Fixed File**. Your original file is never modified.
 
 ## Render deployment note (PostgreSQL driver fix)
 
