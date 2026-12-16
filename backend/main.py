@@ -1,4 +1,3 @@
-import html
 import json
 import os
 import re
@@ -51,15 +50,15 @@ _guest_lock = threading.Lock()
 # Display formats offered for Date custom fields (stored values are always ISO YYYY-MM-DD).
 # "Month Name" is shown as a 3-letter month (e.g. Dec).
 DATE_FORMATS = ("YYYY-MM-DD", "DD-MM-YYYY", "DD/MM/YYYY", "YYYY/MM/DD", "DD.MM.YYYY", "YYYY.MM.DD", "DD-Month Name-YYYY", "YYYY-Month Name-DD")
-DATE_DEFAULT_PLACEHOLDER = "Enter Date"
+DATE_DEFAULT_PLACEHOLDER = "Enter date"
 # Default placeholder per input type (dropdown and checkbox have none). Used when a field has no placeholder.
 DEFAULT_PLACEHOLDERS = {
-    "text": "Enter Your Text",
-    "textarea": "Enter Your Text",
-    "number": "Enter Your Number",
-    "tel": "Enter Your Phone No",
+    "text": "Enter your text",
+    "textarea": "Enter your text",
+    "number": "Enter your number",
+    "tel": "Enter your phone number",
     "date": DATE_DEFAULT_PLACEHOLDER,
-    "email": "Enter Your Email",
+    "email": "Enter your email",
     "url": "Enter URL",
 }
 CHECKBOX_DEFAULT_TRUE_TEXT = "Yes"
@@ -285,13 +284,8 @@ def clean_settings(payload: dict) -> dict:
         result[key] = str(result.get(key, "")).strip()[:500]
     result["event_date"] = str(result.get("event_date") or "").strip()[:40]
     result["event_location"] = str(result.get("event_location") or "").strip()[:200]
-    logo_url = str(result.get("logo_url") or "").strip()
-    if logo_url:
-        is_local_path = re.fullmatch(r"/[A-Za-z0-9._~/-]{1,200}", logo_url) is not None and ".." not in logo_url
-        is_http_url = re.fullmatch(r"https?://[^\s\"'<>\\]{1,500}", logo_url) is not None
-        if not (is_local_path or is_http_url):
-            raise HTTPException(status_code=400, detail="Logo must be a local /path or an http(s) URL.")
-    result["logo_url"] = logo_url or DEFAULT_SETTINGS["logo_url"]
+    # The app logo is fixed on every page, so any logo value in the request or a backup is ignored.
+    result["logo_url"] = DEFAULT_SETTINGS["logo_url"]
     if not result["event_name"]:
         raise HTTPException(status_code=400, detail="Event name is required.")
     color = str(result.get("brand_color", "#0b6fb8"))
@@ -442,7 +436,6 @@ async def custom_404_handler(request: Request, exc):
 
 PUBLIC_CONFIG_KEYS = ("event_name", "organization_name", "event_date", "event_location", "event_description", "logo_url", "brand_color", "theme", "registration_open", "scanner_sound", "scanner_vibration", "scanner_guest_popup", "protect_register", "protect_scanner", "protect_dashboard", "custom_fields", "search_field")
 NO_STORE_HEADERS = {"Cache-Control": "no-store, max-age=0"}
-DEFAULT_LOGO_SRC = 'src="/static/logo.png"'
 
 
 def render_page(filename: str, db: Session):
@@ -450,8 +443,8 @@ def render_page(filename: str, db: Session):
 
     The settings are written into ``localStorage.entryDeskPublicConfig`` by a tiny script placed
     first in <head>, before the page's own bootstrap script and script.js read that cache, and the
-    configured logo replaces the default in the HTML. A first visit (or one after the browser's site
-    data was cleared) therefore paints with the saved theme, colour, name, logo and fields instead of
+    app logo and name stay fixed. A first visit (or one after the browser's site
+    data was cleared) therefore paints with the saved theme, colour and fields instead of
     flashing the built-in defaults. If anything fails, the plain file is served.
     """
     path = BASE_DIR / "frontend" / filename
@@ -475,9 +468,6 @@ def render_page(filename: str, db: Session):
         )
         if "<head>" not in text:
             return FileResponse(path, headers=NO_STORE_HEADERS)
-        logo = str(config.get("logo_url") or "").strip()
-        if logo and logo != "/static/logo.png":
-            text = text.replace(DEFAULT_LOGO_SRC, 'src="' + html.escape(logo, quote=True) + '"')
         text = text.replace("<head>", "<head>\n    " + snippet, 1)
         return HTMLResponse(text, headers=NO_STORE_HEADERS)
     except Exception:
@@ -853,7 +843,7 @@ async def import_json_backup(
         raise HTTPException(status_code=400, detail="Only JSON files are supported.")
     mode = (mode or "").strip().lower()
     if mode not in {"add", "replace"}:
-        raise HTTPException(status_code=400, detail="Choose ADD or REPLACE for the import.")
+        raise HTTPException(status_code=400, detail="Choose Add or Replace for the import.")
     raw = await file.read()
     if not raw:
         raise HTTPException(status_code=400, detail="The JSON file is empty.")
@@ -1016,7 +1006,7 @@ async def import_json_backup(
                 existing_tokens.add(item["token"])
                 imported += 1
             db.commit()
-            return {"message": "JSON data imported successfully. Dynamic fields were preserved; current app settings were kept in ADD mode.", "imported": imported, "skipped": skipped, "settings_imported": False}
+            return {"message": "JSON data imported successfully. Dynamic fields were preserved; current app settings were kept in Add mode.", "imported": imported, "skipped": skipped, "settings_imported": False}
         except IntegrityError as exc:
             db.rollback()
             raise HTTPException(status_code=400, detail="Import conflicts with existing database records. No changes were saved.") from exc
