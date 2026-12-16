@@ -359,7 +359,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 ### 9.4 DOM IDs that `script.js` looks up
 - **Created by JS on every page:** `#toastRegion` (fixed container for toasts, `z-index:2000`, above all modals).
-- **Lockable pages (register, scanner, dashboard, settings):** `#loginOverlay`, `#authForm`, `#authPassword`, `#authError`, `nav.auth-links` (static links to Home, Register, Scanner, Dashboard, Settings under the password form; the current page has `aria-current="page"`; styled by `.auth-links` in `style.css`), `#mainContent`, `[data-lock-session]`.
+- **Lockable pages (register, scanner, dashboard, settings):** `#loginOverlay`, `#authForm`, `#authPassword`, `#authError`, `nav.auth-links` (static links to Home, Register, Scanner, Dashboard, Settings under the password form; the current page has `aria-current="page"`; styled by `.auth-links` in `style.css`: always one line, with font size and gap scaling down on narrow screens), `#mainContent`, `[data-lock-session]`.
 - **register.html:** `#registrationForm` (input `name="name"`, placeholder "Enter Your Name"), `#registrationSubmit`, `#registrationMessage`, `#registrationResult` (`data-state` empty/issued), `#qrImage`, `#ticketName`, `#resultToken`, `#downloadQrButton`.
 - **scanner.html:** `#cameraPill`, `#switchCameraButton`, `#scannerViewport`, `#scannerHint`, `#scanStatus`, `#scanTitle`, `#scanMessage`, `.scanner-panel`.
 - **dashboard.html:** `#importJsonInput`, `#importJsonButton`, `#downloadJsonButton`, `#refreshGuests`, `#statTotal`, `#statUsed`, `#statRemaining`, `#statPercent`, `#statProgress`, `#searchRoll`, `.filter-chip[data-filter]`, `#adminMessage`, `#guestsTableHead`, `#guestsTableBody`. The Edit modal (`#editEntryOverlay` etc.) is created by JS.
