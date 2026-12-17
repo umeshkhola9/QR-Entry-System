@@ -12,7 +12,7 @@ A **FastAPI + PostgreSQL/SQLite** web application for managing guest registratio
 - **Admin Dashboard** — View live stats (total, used, remaining), search by your chosen unique field (or Name if no field is unique), filter by status, manually mark/reset entries, and delete records.
 - **Gap-free Guest IDs** — IDs are always 1, 2, 3 … N and are renumbered automatically after a delete or import. The QR token never changes, so issued passes keep working.
 - **Encrypted Backup & Restore** — Export guests and settings to a password-encrypted file from Settings, then import it in ADD or REPLACE mode.
-- **Page Protection** — Home is always open and Settings is always locked. In **Settings → Page Protection**, tick which of Register, Scanner and Dashboard require the staff password (default: Scanner and Dashboard), then click **Save settings**. The ticked pages lock immediately: the server starts asking for the password at once, and a page that is already open (unprotected) locks within about 10 seconds. The choice survives a refresh or a closed window.
+- **Page Protection** — Home is always open and Settings is always locked. In **Settings → Security and Access**, tick which of Register, Scanner and Dashboard require the staff password (default: Scanner and Dashboard), then click **Save settings**. The ticked pages lock immediately: the server starts asking for the password at once, and a page that is already open (unprotected) locks within about 10 seconds. The choice survives a refresh or a closed window.
 - **Lockable Name Column** — On desktop-size screens the dashboard’s Name column stays in place while the table scrolls sideways. The Lock / Unlock button in the Name header turns this on or off, and the browser remembers the choice.
 - **Skeleton Loading** — Animated placeholders while a page starts, the dashboard loads or refreshes, settings load, the camera starts and a QR image downloads. Follows the light/dark theme and stays still when reduced motion is turned on.
 - **Theme Support** — Light, dark, and system-based themes, adjustable from the Settings page.
@@ -74,7 +74,7 @@ QR-ENTRY-SYSTEM/
 | Settings | `/settings` | Event setup and page protection (always locked) |
 | 404 | any unmatched route | Custom "page not found" screen |
 
-Home and 404 are always open. Settings always requires the admin password. Register, Scanner and Dashboard require it only while ticked under **Settings → Page protection**, and the same rule applies to their APIs.
+Home and 404 are always open. Settings always requires the admin password. Register, Scanner and Dashboard require it only while ticked under **Settings → Security and Access**, and the same rule applies to their APIs.
 
 > **Warning:** an unprotected Dashboard lets anyone with the link view, edit and delete guest records.
 
@@ -219,7 +219,7 @@ Settings are persisted in the `app_settings` database table. The default event n
 The settings API is `GET /api/settings` and `PUT /api/settings` (admin-authenticated). `GET /public-config` exposes only the event settings needed by public-facing pages.
 
 ### UI/UX improvements in the refined Option A build
-- Settings are grouped into clearer sections with a live event summary and branding preview.
+- Settings are grouped into Event, Registration, Scanner, Security and Access, Appearance, and Backup and Restore; each heading shows its current state.
 - The save area shows unsaved/saved state; navigation prompts before losing unsaved changes.
 - Discard Changes reloads the last saved configuration from the server.
 - Custom fields have clearer labels, unique-key validation, dropdown-option validation, a field count, and a mobile-friendly layout.
@@ -259,7 +259,7 @@ The backend validates field values during registration as well as the browser, s
 
 ## Encrypted Backups
 
-Backups are encrypted with a password (scrypt + AES-256-GCM) and saved as `Entry_Desk_Backup.enc`. Use **Settings → Backup** to export or import. The export password needs at least 8 characters. **A lost password cannot be recovered.** Older plain `.json` backups can still be imported.
+Backups are encrypted with a password (scrypt + AES-256-GCM) and saved as `Entry_Desk_Backup.enc`. Use **Settings → Backup and Restore** to export or import. The export password needs at least 8 characters. **A lost password cannot be recovered.** Older plain `.json` backups can still be imported.
 
 
 ## Render deployment note (PostgreSQL driver fix)
@@ -269,5 +269,5 @@ The backend uses the `psycopg2` driver (`psycopg2-binary` in `requirements.txt`)
 ## Fixed branding and text style
 
 - **Fixed branding:** the app name (**Entry Desk**) and the logo (`/static/logo.png`) are the same on every page — header, entry pass, unlock screen, 404 page and browser tab title. They are constants (`APP_NAME` and `APP_LOGO` in `script.js`), and the server ignores any `logo_url` sent by Settings or found in an imported backup.
-- **Lock the Pages:** the Settings page has a **Lock the Pages** card with a **Lock Pages Now** button. It signs staff out on this device, so Settings and every page you protected ask for the staff password again.
+- **Lock Now:** the Settings page has a **Lock Now** card with a **Lock Pages** button. It signs staff out on this device, so Settings and every page you protected ask for the staff password again.
 - **Text style:** buttons, headings, titles and field labels use Title Case. Descriptions, hints, placeholders and messages use sentence case. This is written directly in the HTML, JS and Python files, not applied with CSS.
