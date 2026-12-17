@@ -1561,6 +1561,7 @@ function settingsSnapshot(form, editor) {
     const payload = {};
     ["event_name", "organization_name", "event_date", "event_location", "event_description", "brand_color", "theme"].forEach((key) => payload[key] = form.elements.namedItem(key).value);
     ["registration_open", "scanner_sound", "scanner_vibration", "scanner_guest_popup", "protect_register", "protect_scanner", "protect_dashboard"].forEach((key) => payload[key] = form.elements.namedItem(key).checked);
+    payload.scan_entry_open = form.elements.namedItem("scan_entry_open").value !== "false";
     payload.custom_fields = cloneFields(customFieldsState);
     return payload;
 }
@@ -1645,6 +1646,8 @@ function updateSettingsPreview() {
     if (reg) { reg.textContent = form.elements.namedItem("registration_open").checked ? "Open" : "Closed"; reg.classList.toggle("is-closed", !form.elements.namedItem("registration_open").checked); }
     const fields = document.getElementById("summaryFields");
     if (fields) fields.textContent = customFieldsState.length;
+    const scanEntry = document.getElementById("summaryScanEntry");
+    if (scanEntry) { const scanOn = form.elements.namedItem("scan_entry_open").value !== "false"; scanEntry.textContent = scanOn ? "On" : "Off"; scanEntry.classList.toggle("is-closed", !scanOn); }
     const sound = document.getElementById("summarySound");
     if (sound) sound.textContent = form.elements.namedItem("scanner_sound").checked ? "On" : "Off";
     const vibration = document.getElementById("summaryVibration");
@@ -2133,6 +2136,9 @@ function initScannerPage() {
     let scannerActive = false;
     let scannerBusy = false;
     let currentFacingMode = "environment";
+    // Scan Entry On/Off from Settings. Off: the camera is stopped and no pass can be checked.
+    let scanAllowed = !appConfig || appConfig.scan_entry_open !== false;
+    const SCAN_OFF_MESSAGE = "Scanning is not allowed right now.";
 
     function setSwitchButtonState(label = "Switch Camera", disabled = false) {
         if (!switchCameraButton) return;
@@ -2146,6 +2152,7 @@ function initScannerPage() {
         let left = Math.ceil(seconds);
 
         (function tick() {
+            if (!scanAllowed) return; // Scan Entry was switched Off: keep the "not allowed" message
             if (left <= 0) {
                 isVerifying = false;
                 lastToken = "";
@@ -2158,9 +2165,34 @@ function initScannerPage() {
         })();
     }
 
+    async function stopCamera() {
+        if (!html5QrCode || !scannerActive) return;
+        try { await html5QrCode.stop(); } catch (error) { /* already stopped */ }
+        scannerActive = false;
+    }
+
+    function applyScanAllowed(allowed, announce = false) {
+        scanAllowed = allowed;
+        if (!allowed) {
+            isVerifying = false;
+            lastToken = "";
+            setCameraPill(false, "Scanning Off");
+            scannerHint.textContent = SCAN_OFF_MESSAGE;
+            setScanStatus("invalid", "Scanning Is Off", `${SCAN_OFF_MESSAGE} Ask an admin to turn Scan Entry On in Settings.`);
+            setSwitchButtonState("Switch Camera", true);
+            stopCamera();
+            if (announce) showToast("warning", SCAN_OFF_MESSAGE, { title: "Scanning Is Off" });
+        } else {
+            setSwitchButtonState("Switch Camera", false);
+            setScanStatus("neutral", "Ready to Scan", "Hold a guest QR pass in front of the camera.");
+            waitForScannerLibrary();
+            if (announce) showToast("success", "Scanning is on again.", { title: "Scanning Is On" });
+        }
+    }
+
     async function verifyToken(token) {
         const trimmedToken = token.trim();
-        if (!trimmedToken) return;
+        if (!trimmedToken || !scanAllowed) return;
 
         if (isVerifying || trimmedToken === lastToken) return;
 
@@ -2175,6 +2207,13 @@ function initScannerPage() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ token: trimmedToken }),
             });
+
+            // Scan Entry was switched Off after this page loaded.
+            if (response.status === 403) {
+                holdSeconds = 0;
+                applyScanAllowed(false, true);
+                return;
+            }
 
             // Server gap still running: wait quietly, with no error sound.
             if (response.status === 429) {
@@ -2257,6 +2296,7 @@ function initScannerPage() {
     }
 
     function waitForScannerLibrary() {
+        if (!scanAllowed) return;
         if (typeof Html5Qrcode === "undefined") {
             window.setTimeout(waitForScannerLibrary, 150);
             return;
@@ -2291,8 +2331,31 @@ function initScannerPage() {
         }
     });
 
-    setSkeleton(document.getElementById("scannerViewport"), true); // covers the library download too
-    waitForScannerLibrary();
+    // Notice a change of Scan Entry quickly (every 5 s, and when the tab is shown or focused).
+    let checkingScan = false;
+    async function checkScanAllowed() {
+        if (checkingScan || document.visibilityState === "hidden") return;
+        checkingScan = true;
+        try {
+            const response = await fetch("/public-config", { cache: "no-store" });
+            if (!response.ok) return;
+            const fresh = await response.json();
+            const allowed = !fresh || fresh.scan_entry_open !== false;
+            if (allowed !== scanAllowed) applyScanAllowed(allowed, true);
+        } catch (error) { /* offline: try again later */ }
+        finally { checkingScan = false; }
+    }
+    window.setInterval(checkScanAllowed, 5000);
+    document.addEventListener("visibilitychange", checkScanAllowed);
+    window.addEventListener("focus", checkScanAllowed);
+    checkScanAllowed();
+
+    if (scanAllowed) {
+        setSkeleton(document.getElementById("scannerViewport"), true); // covers the library download too
+        waitForScannerLibrary();
+    } else {
+        applyScanAllowed(false);
+    }
 }
 
 // ======================================================
