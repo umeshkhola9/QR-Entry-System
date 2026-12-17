@@ -133,6 +133,14 @@
                         </div>
                     </section>
 
+                    <section class="panel settings-section" id="backupSection">
+                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg></span><div><h2>Backup</h2><p>Export an encrypted backup or import one.</p></div></div>
+                        <div class="backup-actions">
+                            <input id="importJsonInput" type="file" accept=".enc,.json,application/octet-stream" hidden>
+                            <button id="importJsonButton" type="button" class="btn">Import</button>
+                            <button id="downloadJsonButton" type="button" class="btn">Export</button>
+                        </div>
+                    </section>
                     <div class="settings-actions settings-savebar">
                         <div class="save-copy"><strong id="saveBarTitle">Ready When You Are</strong><span id="saveBarHint">Your changes are not live until you save.</span></div>
                         <div class="save-buttons"><button type="button" id="discardSettingsButton" class="btn">Discard Changes</button><button type="submit" id="saveSettingsButton" class="btn btn--primary"><span class="button-label">Save Settings</span><span class="button-loader" aria-hidden="true"></span></button></div>

@@ -710,3 +710,11 @@ html.window-open,body.window-open{background:var(--surface)!important}
 /* Password window: field, button and page links stay together as one group. */
 #loginOverlay .auth-form{flex:none}
 #loginOverlay .auth-form>button[type="submit"]{margin-top:0}
+
+/* ---------- Backup ---------- */
+.backup-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.backup-actions .btn{width:100%}
+.page-actions--full,.page-actions--full .btn{width:100%}
+.backup-card{display:grid;gap:12px}
+.backup-card .backup-warning{color:var(--danger,#dc2626)}
+.backup-card [data-error]:empty{display:none}

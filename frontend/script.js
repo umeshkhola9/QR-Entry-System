@@ -1695,6 +1695,142 @@ function initSettingsAccordion() {
     });
 }
 
+// Resolves to the typed password, or "" when cancelled. Export asks twice and warns.
+function showBackupPasswordDialog(isExport) {
+    return new Promise((resolve) => {
+        document.activeElement?.blur();
+        const overlay = document.createElement("div");
+        overlay.className = "auth-overlay cf-overlay cf-overlay--confirm";
+        const field = (name, label) => `<label class="field">${label}<input name="${name}" type="password" maxlength="128" autocomplete="${isExport ? "new-password" : "off"}" required></label>`;
+        overlay.innerHTML = `<form class="auth-card cf-card cf-card--confirm backup-card" role="dialog" aria-modal="true" aria-labelledby="backupTitle">
+            <h2 id="backupTitle">${isExport ? "Encrypt Backup" : "Unlock Backup"}</h2>
+            <p>${isExport ? "Set an encryption password of at least 8 characters." : "Enter the password used to encrypt this backup."}</p>
+            ${isExport ? '<p class="backup-warning" role="alert"><strong>Warning:</strong> if you lose this password, there is no way to recover the backup.</p>' : ""}
+            ${field("password", "Password")}${isExport ? field("repeat", "Confirm Password") : ""}
+            <p class="backup-warning" data-error aria-live="polite"></p>
+            <div class="page-actions cf-actions cf-actions--stack">
+                <button type="submit" class="btn btn--primary">${isExport ? "Encrypt and Export" : "Continue"}</button>
+                <button type="button" class="btn" data-cancel>Cancel</button>
+            </div>
+        </form>`;
+        const form = overlay.querySelector("form");
+        const finish = (result) => { overlay.remove(); resolve(result); };
+        form.addEventListener("submit", (event) => {
+            event.preventDefault();
+            const password = form.elements.password.value;
+            const error = !isExport ? "" : password.length < 8 ? "Use at least 8 characters."
+                : password !== form.elements.repeat.value ? "The passwords do not match." : "";
+            if (error) overlay.querySelector("[data-error]").textContent = error;
+            else finish(password);
+        });
+        overlay.querySelector("[data-cancel]").addEventListener("click", () => finish(""));
+        overlay.addEventListener("keydown", (event) => { if (event.key === "Escape") finish(""); });
+        document.body.appendChild(overlay);
+        form.elements.password.focus();
+    });
+}
+
+function initBackupControls(message) {
+    const importJsonButton = document.getElementById("importJsonButton");
+    const importJsonInput = document.getElementById("importJsonInput");
+
+    importJsonButton?.addEventListener("click", () => importJsonInput.click());
+
+    // The file picker must not mark the settings form as changed.
+    importJsonInput?.addEventListener("input", (event) => event.stopPropagation());
+    importJsonInput?.addEventListener("change", async (event) => {
+        event.stopPropagation();
+        const file = importJsonInput.files?.[0];
+        if (!file) return;
+        importJsonInput.value = "";
+
+        if (!/\.(enc|json)$/i.test(file.name)) {
+            notify(message, "Please select an .enc or .json backup file.", "warning");
+            return;
+        }
+
+        const mode = await showImportChoiceDialog(file.name);
+        if (!mode) {
+            setMessage(message, "JSON import cancelled. No data was changed.");
+            showToast("info", "JSON import cancelled. No data was changed.");
+            return;
+        }
+        if (mode === "replace" && !(await showConfirmDialog({
+            title: "Replace All Data?",
+            message: "This will permanently replace all current entry records and restore app settings from this JSON backup. Continue?",
+            confirmLabel: "Replace",
+            danger: true
+        }))) {
+            setMessage(message, "JSON replacement cancelled. No data was changed.");
+            showToast("info", "JSON replacement cancelled. No data was changed.");
+            return;
+        }
+
+        let password = "";
+        if ((await file.slice(0, 5).text()) === "EDBK1") {
+            password = await showBackupPasswordDialog(false);
+            if (!password) return;
+        }
+
+        importJsonButton.disabled = true;
+        importJsonButton.textContent = "Importing…";
+        setMessage(message, mode === "replace" ? "Validating JSON backup and replacing data…" : "Validating JSON backup and adding records…");
+
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("mode", mode);
+        formData.append("password", password);
+
+        try {
+            const response = await authFetch("/import-json", { method: "POST", body: formData });
+            const data = await parseJsonResponse(response);
+            const summary = `${data.message || "Import completed."} Imported ${data.imported} record(s); skipped ${data.skipped}.`;
+            notify(message, summary, "success", { title: "Import Complete" });
+            window.setTimeout(() => window.location.reload(), 2500);
+        } catch (error) {
+            notify(message, error.message || "JSON import failed. No data was changed.", "error");
+        } finally {
+            importJsonButton.disabled = false;
+            importJsonButton.textContent = "Import";
+        }
+    });
+
+    const downloadJsonButton = document.getElementById("downloadJsonButton");
+    downloadJsonButton?.addEventListener("click", async () => {
+        const password = await showBackupPasswordDialog(true);
+        if (!password) return;
+        try {
+            downloadJsonButton.disabled = true;
+            downloadJsonButton.textContent = "Preparing…";
+            const response = await authFetch("/export-json", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ password })
+            });
+            if (!response.ok) {
+                let detail = "Failed to download the encrypted backup.";
+                try { const errorData = await response.json(); detail = errorData.detail || detail; } catch (_) {}
+                throw new Error(detail);
+            }
+            const blob = await response.blob();
+            const blobUrl = window.URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = blobUrl;
+            link.download = "Entry_Desk_Backup.enc";
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
+            notify(message, "Encrypted backup exported, including entry records and app settings.", "success", { title: "Backup Exported" });
+        } catch (error) {
+            notify(message, error.message || "JSON backup failed.", "error");
+        } finally {
+            downloadJsonButton.disabled = false;
+            downloadJsonButton.textContent = "Export";
+        }
+    });
+}
+
 async function initSettingsPage() {
     const form = document.getElementById("settingsForm");
     if (!form) return;
@@ -1702,6 +1838,7 @@ async function initSettingsPage() {
     const editor = document.getElementById("customFieldsEditor");
     const saveButton = document.getElementById("saveSettingsButton");
     initSettingsAccordion();
+    initBackupControls(message);
     enhanceDateInput(form.elements.namedItem("event_date"), DATE_DEFAULT_FORMAT);
     const layout = document.querySelector(".settings-layout");
     const discardButton = document.getElementById("discardSettingsButton");
@@ -2627,89 +2764,6 @@ function initDashboardPage() {
     });
 
     refreshButton.addEventListener("click", () => loadGuests("Guest list refreshed.", true));
-
-    const importJsonButton = document.getElementById("importJsonButton");
-    const importJsonInput = document.getElementById("importJsonInput");
-
-    importJsonButton?.addEventListener("click", () => importJsonInput.click());
-
-    importJsonInput?.addEventListener("change", async () => {
-        const file = importJsonInput.files?.[0];
-        if (!file) return;
-        importJsonInput.value = "";
-
-        if (!file.name.toLowerCase().endsWith(".json")) {
-            notify(message, "Please select a .json backup file.", "warning");
-            return;
-        }
-
-        const mode = await showImportChoiceDialog(file.name);
-        if (!mode) {
-            setMessage(message, "JSON import cancelled. No data was changed.");
-            showToast("info", "JSON import cancelled. No data was changed.");
-            return;
-        }
-        if (mode === "replace" && !(await showConfirmDialog({
-            title: "Replace All Data?",
-            message: "This will permanently replace all current entry records and restore app settings from this JSON backup. Continue?",
-            confirmLabel: "Replace",
-            danger: true
-        }))) {
-            setMessage(message, "JSON replacement cancelled. No data was changed.");
-            showToast("info", "JSON replacement cancelled. No data was changed.");
-            return;
-        }
-
-        importJsonButton.disabled = true;
-        importJsonButton.textContent = "Importing…";
-        setMessage(message, mode === "replace" ? "Validating JSON backup and replacing data…" : "Validating JSON backup and adding records…");
-
-        const formData = new FormData();
-        formData.append("file", file);
-        formData.append("mode", mode);
-
-        try {
-            const response = await authFetch("/import-json", { method: "POST", body: formData });
-            const data = await parseJsonResponse(response);
-            const summary = `${data.message || "Import completed."} Imported ${data.imported} record(s); skipped ${data.skipped}.`;
-            notify(message, summary, "success", { title: "Import Complete" });
-            await loadGuests();
-        } catch (error) {
-            notify(message, error.message || "JSON import failed. No data was changed.", "error");
-        } finally {
-            importJsonButton.disabled = false;
-            importJsonButton.textContent = "Import";
-        }
-    });
-
-    const downloadJsonButton = document.getElementById("downloadJsonButton");
-    downloadJsonButton?.addEventListener("click", async () => {
-        try {
-            downloadJsonButton.disabled = true;
-            downloadJsonButton.textContent = "Preparing…";
-            const response = await authFetch("/export-json");
-            if (!response.ok) {
-                let detail = "Failed to download the JSON backup.";
-                try { const errorData = await response.json(); detail = errorData.detail || detail; } catch (_) {}
-                throw new Error(detail);
-            }
-            const blob = await response.blob();
-            const blobUrl = window.URL.createObjectURL(blob);
-            const link = document.createElement("a");
-            link.href = blobUrl;
-            link.download = "Entry_Desk_Backup.json";
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
-            notify(message, "Complete JSON backup exported, including entry records and app settings.", "success", { title: "Backup Exported" });
-        } catch (error) {
-            notify(message, error.message || "JSON backup failed.", "error");
-        } finally {
-            downloadJsonButton.disabled = false;
-            downloadJsonButton.textContent = "Export";
-        }
-    });
 
     // The header row is rebuilt on every render, so the click is delegated to the row.
     document.getElementById("guestsTableHead").addEventListener("click", (event) => {
