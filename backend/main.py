@@ -38,7 +38,10 @@ from backend.schemas import (
     VerifyQRRequest,
     VerifyQRResponse,
 )
-from backend.utils import generate_qr_image, generate_token, is_valid_token
+from backend.utils import (
+    BACKUP_MAGIC, MIN_BACKUP_PASSWORD, decrypt_backup, encrypt_backup,
+    generate_qr_image, generate_token, is_valid_token,
+)
 
 validate_auth_config()
 
@@ -784,12 +787,16 @@ def get_guests(
     return db.execute(select(Guest).order_by(Guest.created_at.desc())).scalars().all()
 
 
-@app.get("/export-json")
+@app.post("/export-json")
 def export_json_backup(
+    payload: Dict[str, Any],
     db: Session = Depends(get_db),
-    _access: str = Depends(page_access("protect_dashboard")),
+    _admin: str = Depends(require_admin),
 ) -> StreamingResponse:
-    """Export all application data in a versioned JSON backup."""
+    """Export all application data as a password-encrypted JSON backup."""
+    password = payload.get("password")
+    if not isinstance(password, str) or len(password) < MIN_BACKUP_PASSWORD:
+        raise HTTPException(status_code=400, detail=f"Use a password of at least {MIN_BACKUP_PASSWORD} characters.")
     guests = db.execute(select(Guest).order_by(Guest.id.asc())).scalars().all()
     settings_row = db.get(AppSettings, 1)
     app_settings = settings_row.config if settings_row else get_settings(db)
@@ -825,9 +832,9 @@ def export_json_backup(
     }
     content = json.dumps(backup, ensure_ascii=False, indent=2, default=str)
     return StreamingResponse(
-        iter([content]),
-        media_type="application/json; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="Entry_Desk_Backup.json"', "Cache-Control": "no-store"},
+        iter([encrypt_backup(content.encode("utf-8"), password)]),
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": 'attachment; filename="Entry_Desk_Backup.enc"', "Cache-Control": "no-store"},
     )
 
 
@@ -835,12 +842,13 @@ def export_json_backup(
 async def import_json_backup(
     file: UploadFile = File(...),
     mode: str = Form(...),
+    password: str = Form(""),
     db: Session = Depends(get_db),
-    _access: str = Depends(page_access("protect_dashboard")),
+    _admin: str = Depends(require_admin),
 ) -> dict:
     """Import JSON backups while preserving arbitrary dynamic fields."""
-    if not file.filename or Path(file.filename).suffix.lower() != ".json":
-        raise HTTPException(status_code=400, detail="Only JSON files are supported.")
+    if not file.filename or Path(file.filename).suffix.lower() not in {".enc", ".json"}:
+        raise HTTPException(status_code=400, detail="Only .enc or .json backup files are supported.")
     mode = (mode or "").strip().lower()
     if mode not in {"add", "replace"}:
         raise HTTPException(status_code=400, detail="Choose Add or Replace for the import.")
@@ -849,6 +857,11 @@ async def import_json_backup(
         raise HTTPException(status_code=400, detail="The JSON file is empty.")
     if len(raw) > MAX_IMPORT_FILE_BYTES:
         raise HTTPException(status_code=413, detail="JSON files must be smaller than 25 MB.")
+    if raw.startswith(BACKUP_MAGIC):
+        try:
+            raw = decrypt_backup(raw, password)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     try:
         backup = json.loads(raw.decode("utf-8-sig"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -879,11 +892,8 @@ async def import_json_backup(
     if settings_config is not None and not isinstance(settings_config, dict):
         raise HTTPException(status_code=400, detail="app_settings must be a JSON object.")
 
-    # Without a login, a backup may restore guests but never settings. Page protection is
-    # only ever changed from the Settings page, so an import keeps the current choices.
-    if _access != "admin":
-        settings_config = None
-    elif settings_config is not None:
+    # Page protection is only ever changed from the Settings page, so an import keeps the current choices.
+    if settings_config is not None:
         current = get_settings(db)
         settings_config = {**settings_config, **{key: current[key] for key in PROTECT_KEYS}}
 

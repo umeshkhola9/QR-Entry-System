@@ -1,3 +1,7 @@
+import os
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 import re
 import secrets
 import string
@@ -34,3 +38,26 @@ def generate_qr_image(token: str) -> io.BytesIO:
     image.save(buffer, format="PNG")
     buffer.seek(0)
     return buffer
+
+
+# ---------- Encrypted backups: magic + salt + nonce + AES-256-GCM ciphertext ----------
+BACKUP_MAGIC = b"EDBK1"
+MIN_BACKUP_PASSWORD = 8
+
+
+def _backup_key(password: str, salt: bytes) -> bytes:
+    return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(password.encode("utf-8"))
+
+
+def encrypt_backup(data: bytes, password: str) -> bytes:
+    salt, nonce = os.urandom(16), os.urandom(12)
+    return BACKUP_MAGIC + salt + nonce + AESGCM(_backup_key(password, salt)).encrypt(nonce, data, BACKUP_MAGIC)
+
+
+def decrypt_backup(blob: bytes, password: str) -> bytes:
+    """Raise ValueError for a wrong password or a damaged or altered file."""
+    salt, nonce, sealed = blob[5:21], blob[21:33], blob[33:]
+    try:
+        return AESGCM(_backup_key(password, salt)).decrypt(nonce, sealed, BACKUP_MAGIC)
+    except (InvalidTag, ValueError) as exc:
+        raise ValueError("Wrong password or damaged backup file.") from exc
