@@ -211,6 +211,7 @@ DEFAULT_SETTINGS = {
     "brand_color": "#0b6fb8",
     "theme": "system",
     "registration_open": True,
+    "scan_entry_open": True,
     "scanner_sound": True,
     "scanner_vibration": True,
     "scanner_guest_popup": False,
@@ -297,6 +298,7 @@ def clean_settings(payload: dict) -> dict:
     result["brand_color"] = color
     result["theme"] = result.get("theme") if result.get("theme") in ("system", "light", "dark") else "system"
     result["registration_open"] = bool(result.get("registration_open", True))
+    result["scan_entry_open"] = bool(result.get("scan_entry_open", True))
     result["scanner_sound"] = bool(result.get("scanner_sound", True))
     result["scanner_vibration"] = bool(result.get("scanner_vibration", True))
     result["scanner_guest_popup"] = bool(result.get("scanner_guest_popup", False))
@@ -437,7 +439,7 @@ async def custom_404_handler(request: Request, exc):
     return FileResponse(BASE_DIR / "frontend" / "404.html", status_code=404, headers={"Cache-Control": "no-store, max-age=0"})
 
 
-PUBLIC_CONFIG_KEYS = ("event_name", "organization_name", "event_date", "event_location", "event_description", "logo_url", "brand_color", "theme", "registration_open", "scanner_sound", "scanner_vibration", "scanner_guest_popup", "protect_register", "protect_scanner", "protect_dashboard", "custom_fields", "search_field")
+PUBLIC_CONFIG_KEYS = ("event_name", "organization_name", "event_date", "event_location", "event_description", "logo_url", "brand_color", "theme", "registration_open", "scan_entry_open", "scanner_sound", "scanner_vibration", "scanner_guest_popup", "protect_register", "protect_scanner", "protect_dashboard", "custom_fields", "search_field")
 NO_STORE_HEADERS = {"Cache-Control": "no-store, max-age=0"}
 
 
@@ -663,6 +665,9 @@ def verify_qr(
     db: Session = Depends(get_db),
     _access: str = Depends(page_access("protect_scanner")),
 ) -> VerifyQRResponse:
+    # Scan Entry is switched Off in Settings: nothing is checked and no pass is marked as used.
+    if not get_settings(db).get("scan_entry_open", True):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Scanning is not allowed right now.")
     # One gap per login, so other gate devices are not blocked.
     # Devices without a login are told apart by address and browser.
     scanner_key = request.headers.get("authorization") or f"{client_ip(request)}|{request.headers.get('user-agent', '')}"
