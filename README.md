@@ -6,7 +6,7 @@ A **FastAPI + PostgreSQL/SQLite** web application for managing guest registratio
 
 - **Guest Registration** — Simple form with a name plus any custom fields you configure; instantly generates a unique single-use QR pass.
 - **Secure Token-Based QR Codes** — Each pass is tied to a randomly generated token (not personal data), created with the `qrcode` library.
-- **Live Gate Scanner** — Camera-based QR scanner (`html5-qrcode`) with camera switching, sound, and vibration feedback for VALID / USED / INVALID scans, plus an optional guest details popup for valid scans.
+- **Live Gate Scanner** — Camera-based QR scanner (`html5-qrcode`) with camera switching, sound, and vibration feedback for VALID / USED / INVALID scans, plus an optional guest details popup for valid scans. Staff can switch scanning On or Off from Settings (**Scan Entry**).
 - **One-Time Entry Verification** — Each QR code can only be used once; duplicate scans are automatically rejected.
 - **Gap Between Scans** — The server refuses another scan from the same login for 3 seconds (configurable with `SCAN_COOLDOWN_SECONDS`) and the scanner shows a countdown.
 - **Admin Dashboard** — View live stats (total, used, remaining), search by your chosen unique field (or Name if no field is unique), filter by status, manually mark/reset entries, and delete records.
@@ -202,6 +202,7 @@ Settings include:
 - Theme and primary brand color.
 - Registration open/closed switch.
 - Additional custom registration fields (text, email, phone, number, dropdown, date, or checkbox), including required fields. A checkbox field has two text boxes: the text shown when the box is ticked (true) and when it is not (false). Its minimum and maximum length are set automatically from the shorter and longer of those two texts, and Placeholder, Help text, length limits and Custom validation pattern are hidden for it. The **Required** option is hidden too: a checkbox is never required and is always saved as `false` (unticked) unless the guest ticks it, which saves `true`. Guests that have no stored value for a checkbox are shown with the false text.
+- **Scan Entry On / Off** drop-down (QR Scanner section): when On the scanner page works normally; when Off the camera stops, scanning is disabled and the page says "Scanning is not allowed right now." The server also refuses `POST /verify` (403) so no pass can be used while it is Off. Open scanner pages notice the change within about 5 seconds.
 - QR scanner sound and vibration feedback toggles.
 - Guest details popup toggle: when ON, a valid scan opens a popup with the guest's details and a cross close button at the bottom middle; when OFF the scanner works normally.
 
