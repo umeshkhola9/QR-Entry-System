@@ -719,3 +719,15 @@ html.window-open,body.window-open{background:var(--surface)!important}
 .backup-card{display:grid;gap:12px}
 .backup-card .backup-warning{color:var(--danger,#dc2626)}
 .backup-card [data-error]:empty{display:none}
+
+/* Settings: single column of drop-down groups and the Lock Now card */
+.settings-layout.settings-layout--grouped{grid-template-columns:minmax(0,1fr);max-width:760px;margin-inline:auto}
+.settings-layout--grouped .settings-form{gap:12px}
+.settings-page-head{max-width:760px;margin-inline:auto}
+.settings-section .section-heading p{overflow-wrap:anywhere}
+.settings-section:not(.is-collapsed){border-color:var(--brand)}
+.settings-section>.section-heading h2,.settings-lockcard h2{font-size:1.1rem}
+.settings-lockcard{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px;padding:18px 24px;margin-top:12px;border-color:var(--brand);background:var(--brand-tint)}
+.settings-lockcard p{font-size:.88rem;color:var(--ink-2);margin-top:4px;line-height:1.45}
+.settings-lockcard .btn{grid-column:1/-1}
+@media (max-width:720px){.settings-lockcard{padding:16px}}

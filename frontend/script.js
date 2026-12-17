@@ -1637,22 +1637,18 @@ function updateSettingsPreview() {
     const color = value("brand_color") || "#0b6fb8";
     const colorValue = document.getElementById("brandColorValue");
     if (colorValue) colorValue.textContent = color.toUpperCase();
-    const meta = document.getElementById("summaryEventMeta");
-    if (meta) meta.textContent = [date, location].filter(Boolean).join(", ") || "Set a date and location to show them here.";
-    const summaryName = document.getElementById("summaryEventName");
-    if (summaryName) summaryName.textContent = eventName;
-    const reg = document.getElementById("summaryRegistration");
-    if (reg) { reg.textContent = form.elements.namedItem("registration_open").checked ? "Open" : "Closed"; reg.classList.toggle("is-closed", !form.elements.namedItem("registration_open").checked); }
-    const fields = document.getElementById("summaryFields");
-    if (fields) fields.textContent = customFieldsState.length;
-    const scanEntry = document.getElementById("summaryScanEntry");
-    if (scanEntry) { const scanOn = form.elements.namedItem("scan_entry_open").checked; scanEntry.textContent = scanOn ? "On" : "Off"; scanEntry.classList.toggle("is-closed", !scanOn); }
-    const sound = document.getElementById("summarySound");
-    if (sound) sound.textContent = form.elements.namedItem("scanner_sound").checked ? "On" : "Off";
-    const vibration = document.getElementById("summaryVibration");
-    if (vibration) vibration.textContent = form.elements.namedItem("scanner_vibration").checked ? "On" : "Off";
-    const guestPopup = document.getElementById("summaryGuestPopup");
-    if (guestPopup) guestPopup.textContent = form.elements.namedItem("scanner_guest_popup").checked ? "On" : "Off";
+    // Each group shows its current state while closed.
+    const on = (key) => form.elements.namedItem(key).checked;
+    const status = (key, text) => { const node = form.querySelector(`[data-status="${key}"]`); if (node) node.textContent = text; };
+    const count = customFieldsState.length;
+    const locked = ["protect_register", "protect_scanner", "protect_dashboard"].filter(on).length;
+    const feedback = [on("scanner_sound") && "sound", on("scanner_vibration") && "vibration", on("scanner_guest_popup") && "popup"].filter(Boolean).join(", ");
+    const theme = form.elements.namedItem("theme");
+    status("event", [eventName, date, location].filter(Boolean).join(", "));
+    status("registration", `${on("registration_open") ? "Open" : "Closed"}, ${count} custom ${count === 1 ? "field" : "fields"}`);
+    status("scanner", `Entry ${on("scan_entry_open") ? "on" : "off"}, ${feedback ? `with ${feedback}` : "no feedback"}`);
+    status("security", `${locked} of 3 optional pages locked`);
+    status("appearance", `${theme.options[theme.selectedIndex]?.text || "Match Device"} theme, ${color.toUpperCase()}`);
 }
 
 function populateSettingsForm(form, editor, config) {

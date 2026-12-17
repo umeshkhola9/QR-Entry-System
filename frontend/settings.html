@@ -54,7 +54,7 @@
     });
 })();
 </script>
-    <link rel="stylesheet" href="/static/style.css?v=20261217-1">
+    <link rel="stylesheet" href="/static/style.css?v=20261217-2">
 </head>
 <body data-page="settings" class="protected-page">
     <div id="loginOverlay" class="auth-overlay" style="display: none;">
@@ -83,15 +83,15 @@
         <div class="page settings-page">
             <div class="page-head settings-page-head">
                 <div>
-                    <h1>Event Settings</h1>
-                    <p>Set up the event details, branding, registration form and scanner feedback. Saved changes apply to every device.</p>
+                    <h1>Settings</h1>
+                    <p>Open a group to make changes, then save them.</p>
                 </div>
                 <div class="settings-status" aria-live="polite"><span class="status-dot"></span><span id="settingsDirtyLabel">All changes saved</span></div>
             </div>
-            <div class="settings-layout">
+            <div class="settings-layout settings-layout--grouped">
                 <form id="settingsForm" class="settings-form">
                     <section class="panel settings-section" id="eventDetailsSection">
-                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></svg></span><div><h2>Event Details</h2><p>Core information shown to participants and staff.</p></div></div>
+                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></svg></span><div><h2>Event</h2><p data-status="event">Name, date and venue.</p></div></div>
                         <div class="form-grid">
                             <label class="field"><span>Event Name <span class="required-mark" aria-hidden="true">*</span></span><input name="event_name" maxlength="200" required placeholder="e.g. Annual Conference 2026"></label>
                             <label class="field">Organization Name<input name="organization_name" maxlength="200" placeholder="e.g. ABC Organization"></label>
@@ -99,26 +99,16 @@
                             <label class="field">Registration Page Description<textarea name="event_description" rows="3" maxlength="500" placeholder="Tell participants what they need to know..."></textarea><small>Shown above the registration form. Keep it short and clear.</small></label>
                         </div>
                     </section>
-
-                    <section class="panel settings-section" id="appearanceSection">
-                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></svg></span><div><h2>Appearance</h2><p>Match the app to your event's visual identity.</p></div></div>
-                        <div class="form-row appearance-row">
-                            <label class="field">Color Theme<select name="theme"><option value="system">Match Device</option><option value="light">Light</option><option value="dark">Dark</option></select><small>Controls the overall interface theme.</small></label>
-                            <label class="field">Primary Color<div class="color-control"><input name="brand_color" type="color" value="#0b6fb8"><output id="brandColorValue">#0B6FB8</output></div><small>Used for primary actions and active navigation.</small></label>
-                        </div>
-                    </section>
-
                     <section class="panel settings-section" id="registrationSection">
-                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-3A3.5 3.5 0 0 0 5 17.5V19"/><circle cx="10" cy="8" r="3.2"/><path d="M19 8v5M16.5 10.5h5"/></svg></span><div><h2>Registration</h2><p>Control whether people can register and which options they can choose.</p></div></div>
+                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-3A3.5 3.5 0 0 0 5 17.5V19"/><circle cx="10" cy="8" r="3.2"/><path d="M19 8v5M16.5 10.5h5"/></svg></span><div><h2>Registration</h2><p data-status="registration">Open or close the form and choose its fields.</p></div></div>
                         <label class="check-row setting-toggle"><input name="registration_open" type="checkbox"><span><strong>Accept New Registrations</strong><small>Turn this off to close the registration form. Existing records remain unchanged.</small></span><span class="toggle-visual" aria-hidden="true"></span></label>
                         <div class="subsection-heading"><div><h3>Registration Fields</h3><p>Name is the only built-in field. Add every other field you need; changes apply only after you click Save Settings. The dashboard columns and search adapt to these fields.</p></div><span class="count-pill" id="customFieldCount">0 fields</span></div>
                         <div id="customFieldsEditor" class="custom-fields-editor"></div>
                         <button type="button" id="addCustomField" class="btn add-field-button">+ Add Field</button>
                         <p class="helper-note">Drag the dots beside a field up or down to change the order. Click Save Settings to apply the order to the registration form, edit form, dashboard and scanner details. Name is always required. Mark one field as unique and searchable; duplicate values will be rejected by the server.</p>
                     </section>
-
                     <section class="panel settings-section" id="scannerSection">
-                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16"/></svg></span><div><h2>QR Scanner Feedback</h2><p>Choose whether scanning is allowed and how staff receive feedback after a scan.</p></div></div>
+                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16"/></svg></span><div><h2>Scanner</h2><p data-status="scanner">Entry and scan feedback.</p></div></div>
                         <label class="check-row setting-toggle"><input name="scan_entry_open" type="checkbox"><span><strong>Scan Entry</strong><small>When ON, the scanner page works normally. When OFF, scanning is disabled and the scanner page says scanning is not allowed right now.</small></span><span class="toggle-visual" aria-hidden="true"></span></label>
                         <label class="check-row setting-toggle"><input name="scanner_sound" type="checkbox"><span><strong>Sound Feedback</strong><small>Play a short tone for scan results.</small></span><span class="toggle-visual" aria-hidden="true"></span></label>
                         <label class="check-row setting-toggle"><input name="scanner_vibration" type="checkbox"><span><strong>Vibration Feedback</strong><small>Vibrate on supported phones and devices.</small></span><span class="toggle-visual" aria-hidden="true"></span></label>
@@ -126,37 +116,44 @@
                         <div class="helper-note">Vibration depends on browser and device support. Some browsers require a user interaction before playing sound.</div>
                     </section>
                     <section class="panel settings-section" id="protectionSection">
-                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3"/></svg></span><div><h2>Page Protection</h2><p>Ticked pages ask for the staff password. Home is always open and Settings is always locked.</p></div></div>
+                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3"/></svg></span><div><h2>Security and Access</h2><p data-status="security">Choose which pages need the staff password.</p></div></div>
+                        <p class="helper-note">Ticked pages ask for the staff password. Home is always open and Settings is always locked.</p>
                         <div class="field-rule-toggles">
                             <label class="check-row"><input name="protect_register" type="checkbox"><span><strong>Protect Register Page</strong><small>Only staff can issue passes.</small></span></label>
                             <label class="check-row"><input name="protect_scanner" type="checkbox"><span><strong>Protect Scanner Page</strong><small>Untick to let anyone check guests in.</small></span></label>
                             <label class="check-row"><input name="protect_dashboard" type="checkbox"><span><strong>Protect Dashboard Page</strong><small>Untick to let anyone view, edit, delete, import and export guest data.</small></span></label>
                         </div>
                     </section>
-
+                    <section class="panel settings-section" id="appearanceSection">
+                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></svg></span><div><h2>Appearance</h2><p data-status="appearance">Theme and primary color.</p></div></div>
+                        <div class="form-row appearance-row">
+                            <label class="field">Color Theme<select name="theme"><option value="system">Match Device</option><option value="light">Light</option><option value="dark">Dark</option></select><small>Controls the overall interface theme.</small></label>
+                            <label class="field">Primary Color<div class="color-control"><input name="brand_color" type="color" value="#0b6fb8"><output id="brandColorValue">#0B6FB8</output></div><small>Used for primary actions and active navigation.</small></label>
+                        </div>
+                    </section>
                     <section class="panel settings-section" id="backupSection">
-                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg></span><div><h2>Backup</h2><p>Export an encrypted backup or import one.</p></div></div>
+                        <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg></span><div><h2>Backup and Restore</h2><p data-status="backup">Export or import an encrypted backup.</p></div></div>
                         <div class="backup-actions">
                             <input id="importJsonInput" type="file" accept=".enc,.json,application/octet-stream" hidden>
                             <button id="importJsonButton" type="button" class="btn">Import</button>
                             <button id="downloadJsonButton" type="button" class="btn">Export</button>
                         </div>
                     </section>
+                    <div class="panel settings-lockcard">
+                        <span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3"/></svg></span>
+                        <div><h2>Lock Now</h2><p>Ask for the staff password again on this device for Settings and every protected page.</p></div>
+                        <button type="button" class="btn btn--primary btn--block" data-lock-session>Lock Pages</button>
+                    </div>
                     <div class="settings-actions settings-savebar">
                         <div class="save-copy"><strong id="saveBarTitle">Ready When You Are</strong><span id="saveBarHint">Your changes are not live until you save.</span></div>
                         <div class="save-buttons"><button type="button" id="discardSettingsButton" class="btn">Discard Changes</button><button type="submit" id="saveSettingsButton" class="btn btn--primary"><span class="button-label">Save Settings</span><span class="button-loader" aria-hidden="true"></span></button></div>
                         <span id="settingsMessage" class="inline-message" aria-live="polite" role="status"></span>
                     </div>
                 </form>
-                <aside class="settings-aside" aria-label="Settings help">
-                    <section class="panel aside-card"><h2 id="summaryEventName">Your Event</h2><p id="summaryEventMeta">Set a date and location to show them here.</p><div class="summary-divider"></div><div class="summary-line"><span>Registration</span><strong id="summaryRegistration" class="mini-status">Loading…</strong></div><div class="summary-line"><span>Custom Fields</span><strong id="summaryFields">0</strong></div><div class="summary-line"><span>Scan Entry</span><strong id="summaryScanEntry" class="mini-status">On</strong></div><div class="summary-line"><span>Scanner Sound</span><strong id="summarySound">On</strong></div><div class="summary-line"><span>Vibration</span><strong id="summaryVibration">On</strong></div><div class="summary-line"><span>Guest Popup</span><strong id="summaryGuestPopup">Off</strong></div></section>
-                    <section class="panel aside-card help-card"><h2>Before You Go Live</h2><ul><li>Check the event name and date carefully.</li><li>Use short, clear registration field labels.</li><li>Dropdown fields need at least one option.</li><li>Test one registration and one QR scan after saving.</li></ul></section>
-                    <section class="panel aside-card"><h2>Lock the Pages</h2><p>Lock the Settings page and every page you protected, so each one asks for the staff password again on this device. Use it when you step away.</p><button type="button" class="btn btn--block" data-lock-session>Lock Pages Now</button></section>
-                </aside>
             </div>
         </div>
     </div>
 
-    <script src="/static/script.js?v=20261217-1"></script>
+    <script src="/static/script.js?v=20261217-2"></script>
 </body>
 </html>
