@@ -714,7 +714,8 @@ html.window-open,body.window-open{background:var(--surface)!important}
 /* ---------- Backup ---------- */
 .backup-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .backup-actions .btn{width:100%}
-.page-actions--full,.page-actions--full .btn{width:100%}
+.page-actions.page-actions--full{display:grid;grid-template-columns:1fr;flex:0 0 100%;width:100%}
+.page-actions--full .btn{width:100%}
 .backup-card{display:grid;gap:12px}
 .backup-card .backup-warning{color:var(--danger,#dc2626)}
 .backup-card [data-error]:empty{display:none}
