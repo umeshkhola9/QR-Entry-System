@@ -19,6 +19,7 @@ venv/
 
 # Exported backups (contain attendee data)
 Entry_Desk_Backup*.json
+Entry_Desk_Backup*.enc
 
 # OS
 .DS_Store

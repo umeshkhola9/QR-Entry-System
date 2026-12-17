@@ -11,7 +11,7 @@ A **FastAPI + PostgreSQL/SQLite** web application for managing guest registratio
 - **Gap Between Scans** — The server refuses another scan from the same login for 3 seconds (configurable with `SCAN_COOLDOWN_SECONDS`) and the scanner shows a countdown.
 - **Admin Dashboard** — View live stats (total, used, remaining), search by your chosen unique field (or Name if no field is unique), filter by status, manually mark/reset entries, and delete records.
 - **Gap-free Guest IDs** — IDs are always 1, 2, 3 … N and are renumbered automatically after a delete or import. The QR token never changes, so issued passes keep working.
-- **JSON Backup & Restore** — Export all guest records and app settings to a JSON backup, then import it in ADD or REPLACE mode.
+- **Encrypted Backup & Restore** — Export guests and settings to a password-encrypted file from Settings, then import it in ADD or REPLACE mode.
 - **Page Protection** — Home is always open and Settings is always locked. In **Settings → Page Protection**, tick which of Register, Scanner and Dashboard require the staff password (default: Scanner and Dashboard), then click **Save settings**. The ticked pages lock immediately: the server starts asking for the password at once, and a page that is already open (unprotected) locks within about 10 seconds. The choice survives a refresh or a closed window.
 - **Lockable Name Column** — On desktop-size screens the dashboard’s Name column stays in place while the table scrolls sideways. The Lock / Unlock button in the Name header turns this on or off, and the browser remembers the choice.
 - **Skeleton Loading** — Animated placeholders while a page starts, the dashboard loads or refreshes, settings load, the camera starts and a QR image downloads. Follows the light/dark theme and stays still when reduced motion is turned on.
@@ -70,13 +70,13 @@ QR-ENTRY-SYSTEM/
 | Home | `/` | Landing page (always open) |
 | Registration | `/register` | Register a guest and generate their QR pass |
 | Scanner | `/scanner` | Scan QR codes at the gate for entry verification |
-| Admin Dashboard | `/dashboard` | View, search, filter, import/export, and manage all guests |
+| Admin Dashboard | `/dashboard` | View, search, filter, and manage all guests |
 | Settings | `/settings` | Event setup and page protection (always locked) |
 | 404 | any unmatched route | Custom "page not found" screen |
 
 Home and 404 are always open. Settings always requires the admin password. Register, Scanner and Dashboard require it only while ticked under **Settings → Page protection**, and the same rule applies to their APIs.
 
-> **Warning:** an unprotected Dashboard lets anyone with the link view, edit, delete, export and import guest records.
+> **Warning:** an unprotected Dashboard lets anyone with the link view, edit and delete guest records.
 
 ## 🔌 API Endpoints
 
@@ -92,8 +92,8 @@ Home and 404 are always open. Settings always requires the admin password. Regis
 | `GET` | `/guests` | List all registered guests (admin, JWT required while Dashboard is protected) |
 | `PUT` | `/guest/{guest_id}?token=` | Edit a guest record (admin, JWT required while Dashboard is protected) |
 | `DELETE` | `/guest/{guest_id}?token=` | Delete a guest record (admin, JWT required while Dashboard is protected) |
-| `GET` | `/export-json` | Export all guest records and app settings as a JSON backup (admin, JWT required while Dashboard is protected) |
-| `POST` | `/import-json` | Import a validated JSON backup in ADD or REPLACE mode (admin, JWT required while Dashboard is protected) |
+| `POST` | `/export-json` | Export an encrypted backup; JSON body `{"password"}` (admin, JWT required) |
+| `POST` | `/import-json` | Import an `.enc` or `.json` backup with `file`, `mode`, `password` (admin, JWT required) |
 | `GET` | `/health` | Health check endpoint used for uptime monitoring |
 
 ## 🔔 Toast Notifications
@@ -256,9 +256,9 @@ The backend validates field values during registration as well as the browser, s
 - Back up the database before updating. Test the new field configuration and duplicate rules against a copy of existing registration data before using it at a live event.
 - The Settings categories use a single-open accordion: opening one category closes the others. All categories are closed by default when the page loads.
 
-## JSON Backups
+## Encrypted Backups
 
-Use **Export JSON** on the admin dashboard to download (as `Entry_Desk_Backup.json`) all guest records, attendance history, custom/dynamic field values, and application settings. Use **Import JSON** to restore a backup, then tap **A – Add**, **R – Replace** or **C – Cancel** (no typing needed). ADD mode preserves current settings and skips existing QR tokens; REPLACE mode replaces entry records and restores settings when they are present in the file. Values of **Date** custom fields are exported and imported in the field's date format (DD-Month Name-YYYY by default, for example `31-Dec-2026`) and are stored internally as YYYY-MM-DD; on import DD-MM-YYYY and the other offered date formats are accepted, and a value that is not a valid date rejects the import with a clear message. Dynamic values are preserved in `extra_data`, including nested JSON values and fields unknown to the current form. Only `name` is required for an imported record, and a missing QR token is generated automatically. The importer accepts this app's versioned backup (`"format": "Entry_Desk_Backup"`, or `"qr-entry-system-backup"` in older files), a `{ "guests": [...] }` JSON object, or a bare JSON array of records. Back up current data before using REPLACE.
+Backups are encrypted with a password (scrypt + AES-256-GCM) and saved as `Entry_Desk_Backup.enc`. Use **Settings → Backup** to export or import. The export password needs at least 8 characters. **A lost password cannot be recovered.** Older plain `.json` backups can still be imported.
 
 
 ## Render deployment note (PostgreSQL driver fix)

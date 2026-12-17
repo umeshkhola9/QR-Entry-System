@@ -52,6 +52,7 @@ Locate code by **function name** (`grep -n "name" file`), not by line number.
 | python-dotenv | >=1.0.0,<2.0.0 | `load_dotenv()` in `backend/__init__.py` |
 | python-multipart | >=0.0.20,<1.0.0 | `File`/`Form` in `/import-json` |
 | python-jose[cryptography] | >=3.4.0,<4.0.0 | JWT (`auth.py`) |
+| cryptography | >=42.0.0 | backup encryption in `utils.py` |
 
 ---
 
@@ -188,8 +189,8 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | POST `/manual-entry/{guest_id}?token=` | Page (dashboard) | `manual_entry` | – | `{status: VALID\|USED, message, entry_at}` | 404 |
 | POST `/reset-entry/{guest_id}?token=` | Page (dashboard) | `reset_entry` | – | `{message, entry_at:null}` | 404 |
 | GET `/guests` | Page (dashboard) | `get_guests` | – | list of guests, newest first (includes `token`, `extra_data`) | no pagination |
-| GET `/export-json` | Page (dashboard) | `export_json_backup` | – | download `Entry_Desk_Backup.json` (raw stored values, no `+91`; values of `date` custom fields are written in the field's display format, `DD-Month Name-YYYY` by default, instead of ISO; the file re-imports unchanged) | format below |
-| POST `/import-json` | Page (dashboard) | `import_json_backup` | multipart `file` (.json) + `mode` = `add`\|`replace` | `{message, imported, skipped, settings_imported}` without an admin JWT the file's `app_settings` are ignored; with one, current `protect_*` values are kept | 400 invalid; 413 too large |
+| POST `/export-json` | Admin | `export_json_backup` | JSON `{password}` (min 8) | encrypted download `Entry_Desk_Backup.enc` |
+| POST `/import-json` | Admin | `import_json_backup` | multipart `file` (.enc or .json) + `password` + `mode` = `add`\|`replace` | `{message, imported, skipped, settings_imported}` with one, current `protect_*` values are kept | 400 invalid; 413 too large |
 | PUT `/guest/{guest_id}?token=` | Page (dashboard) | `edit_guest` | `{name, extra_data}` | updated guest | 400/409/500 |
 | DELETE `/guest/{guest_id}?token=` | Page (dashboard) | `delete_guest` | – | `{message}` | 409/500; renumbers remaining ids |
 | GET `/static/*` | Public | `StaticFiles` mount | – | everything in `frontend/` | |
@@ -199,7 +200,9 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 **Date values in backups:** on export every `date` custom field value in `extra_data` that is stored as ISO `YYYY-MM-DD` is written as `format_date_text(value, field format)`; `app_settings` is exported unchanged. On import (ADD and REPLACE) each non-empty value of a `date` field (fields taken from the imported `app_settings.custom_fields` in REPLACE mode when present, otherwise from the current settings) goes through `parse_date_text`: the field's own format is tried first, then `DD-Month Name-YYYY`, then the other offered formats and ISO, and the result is stored as ISO. A value that is not a valid date is rejected with 400 (`Guest record N: '<key>' must be a date in <format> format.`). Other fields are imported untouched.
 
-**Backup format** (`/export-json`): `{"format":"Entry_Desk_Backup","version":1,"exported_at":ISO,"data":{"guests":[{id,name,token,is_used,created_at,entry_at,extra_data}],"app_settings":{…}}}`.
+**Encrypted file** (`utils.py`): `EDBK1` + 16-byte salt + 12-byte nonce + AES-256-GCM ciphertext; key = scrypt(n=2^15, r=8, p=1). The password is never stored.
+
+**Backup format** (the plaintext inside): `{"format":"Entry_Desk_Backup","version":1,"exported_at":ISO,"data":{"guests":[{id,name,token,is_used,created_at,entry_at,extra_data}],"app_settings":{…}}}`.
 
 **Import accepts** that format, also with `"format":"qr-entry-system-backup"` (version must be 1 for either), or `{"guests":[…]}` / `{"data":[…]}` (+ optional `app_settings`), or a bare array. Per record: `name` required (≤120); extra top-level keys are folded into `extra_data`; missing `token` → generated; invalid or duplicate token → 400; `is_used` strings `true/1/yes/used`; used without `entry_at` → `entry_at=created_at`; unused → `entry_at=None`.
 - **ADD:** skips tokens already in the DB, ignores file `id`s and continues the current numbering, keeps current settings.
@@ -227,7 +230,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | `manual_entry`, `reset_entry` | main.py | set / clear `is_used` and `entry_at` | dashboard |
 | `edit_guest` | main.py | merge and validate `extra_data`, update name | dashboard Edit modal |
 | `delete_guest` | main.py | delete row | dashboard |
-| `export_json_backup`, `import_json_backup` | main.py | backup / restore | dashboard Export / Import |
+| `export_json_backup`, `import_json_backup` | main.py | backup / restore | Settings → Backup (`initBackupControls`) |
 | `date_field_format`, `date_fields_by_key`, `format_date_text`, `parse_date_text` | main.py | date helpers: a field's display format (default `DD-Month Name-YYYY`), `{key: format}` for the `date` fields of a settings config, ISO → display text, display / ISO text → ISO (`None` if not a date) | `export_json_backup`, `import_json_backup` |
 | `validate_auth_config()` | auth.py | fail fast on missing or weak secrets | main.py startup |
 | `verify_admin_password(pw)` | auth.py | constant-time compare (bytes) | `login` |
@@ -342,7 +345,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | Edit / delete entry | `edit_guest`, `delete_guest` | `openEditEntry`, edit form submit, delete handler |
 | Dashboard table, stats, search, filters | `get_guests` | `renderGuests`, `updateAdminStats`, `setActiveFilterButton`, `loadGuests` |
 | WhatsApp share | – | share branch in the `initDashboardPage` click handler |
-| JSON backup / restore | `export_json_backup`, `import_json_backup` | `initDashboardPage` import/export handlers; buttons in `dashboard.html` |
+| JSON backup / restore | `export_json_backup`, `import_json_backup` | `initBackupControls`; Backup section in `settings.html` |
 | Event settings (name, date, location, description; logo is fixed) | `get_settings`, `clean_settings`, `/api/settings`, `/public-config` | `settings.html`, `initSettingsPage`, `applyAppConfig`, `loadPublicConfig` |
 | Brand colour | `clean_settings` (hex) | `applyBrandColor`, `style.css` `--brand*`, head bootstrap scripts |
 | Theme light / dark / system | `clean_settings` (`theme`) | `applyTheme`, `loadTheme`, `listenForSystemTheme`, `style.css` `html[data-theme="dark"]` |
@@ -362,7 +365,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 - **Lockable pages (register, scanner, dashboard, settings):** `#loginOverlay`, `#authForm`, `#authPassword`, `#authError`, `nav.auth-links` (static links to Home, Register, Scanner, Dashboard, Settings under the password form; the current page has `aria-current="page"`; styled by `.auth-links` in `style.css`: always one line, with font size and gap scaling down on narrow screens), `#mainContent`, `[data-lock-session]`.
 - **register.html:** `#registrationForm` (input `name="name"`, placeholder "Enter Your Name"), `#registrationSubmit`, `#registrationMessage`, `#registrationResult` (`data-state` empty/issued), `#qrImage`, `#ticketName`, `#resultToken`, `#downloadQrButton`.
 - **scanner.html:** `#cameraPill`, `#switchCameraButton`, `#scannerViewport`, `#scannerHint`, `#scanStatus`, `#scanTitle`, `#scanMessage`, `.scanner-panel`.
-- **dashboard.html:** `#importJsonInput`, `#importJsonButton`, `#downloadJsonButton`, `#refreshGuests`, `#statTotal`, `#statUsed`, `#statRemaining`, `#statPercent`, `#statProgress`, `#searchRoll`, `.filter-chip[data-filter]`, `#adminMessage`, `#guestsTableHead`, `#guestsTableBody`. The Edit modal (`#editEntryOverlay` etc.) is created by JS.
+- **dashboard.html:** `#refreshGuests`, `#statTotal`, `#statUsed`, `#statRemaining`, `#statPercent`, `#statProgress`, `#searchRoll`, `.filter-chip[data-filter]`, `#adminMessage`, `#guestsTableHead`, `#guestsTableBody`. The Edit modal (`#editEntryOverlay` etc.) is created by JS.
 - **settings.html:** `#settingsForm` (controls named `event_name, organization_name, event_date, event_location, event_description, theme, brand_color, registration_open, scanner_sound, scanner_vibration, scanner_guest_popup, protect_register, protect_scanner, protect_dashboard`; the last three are checkboxes in `#protectionSection`), `#customFieldsEditor` (list of label + Edit + Remove rows), `#addCustomField`, `#customFieldCount`, `#discardSettingsButton`, `#saveSettingsButton`, `#settingsMessage`, `#settingsDirtyLabel`, `#saveBarTitle`, `#saveBarHint`, `#brandColorValue`, `#summaryEventName`, `#summaryEventMeta`, `#summaryRegistration`, `#summaryFields`, `#summarySound`, `#summaryVibration`, `#summaryGuestPopup`.
 
 ---
@@ -380,7 +383,7 @@ uvicorn backend.main:app --reload
 - Camera access needs `localhost` or HTTPS.
 - **Production:** Python runtime, `pip install -r requirements.txt`, PostgreSQL, the env vars from §5.1, and `uvicorn backend.main:app --host 0.0.0.0 --port $PORT`. Health check path: `/health`. The hosting platform is not defined in the repo (the code and README assume a Render-style host with `postgres://` URLs).
 - **Single worker recommended:** `_guest_lock` and both rate limiters are per process.
-- The database is not backed up by the app; use dashboard Export and/or provider backups.
+- The database is not backed up by the app; use Settings → Backup → Export and/or provider backups.
 - **Manual smoke test:** (1) `/health` returns ok; (2) register a guest on `/register` and download the QR; (3) log in on `/scanner`, scan once → "Entry allowed", again → "Already used"; (4) `/dashboard` lists the guest and Undo / Enter / Edit / Delete work; (5) Export, then Import (Add) a small file; (6) save a change in `/settings` and confirm `/register` reflects it.
 
 ---
