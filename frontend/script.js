@@ -1560,8 +1560,7 @@ let settingsIsDirty = false;
 function settingsSnapshot(form, editor) {
     const payload = {};
     ["event_name", "organization_name", "event_date", "event_location", "event_description", "brand_color", "theme"].forEach((key) => payload[key] = form.elements.namedItem(key).value);
-    ["registration_open", "scanner_sound", "scanner_vibration", "scanner_guest_popup", "protect_register", "protect_scanner", "protect_dashboard"].forEach((key) => payload[key] = form.elements.namedItem(key).checked);
-    payload.scan_entry_open = form.elements.namedItem("scan_entry_open").value !== "false";
+    ["registration_open", "scan_entry_open", "scanner_sound", "scanner_vibration", "scanner_guest_popup", "protect_register", "protect_scanner", "protect_dashboard"].forEach((key) => payload[key] = form.elements.namedItem(key).checked);
     payload.custom_fields = cloneFields(customFieldsState);
     return payload;
 }
@@ -1647,7 +1646,7 @@ function updateSettingsPreview() {
     const fields = document.getElementById("summaryFields");
     if (fields) fields.textContent = customFieldsState.length;
     const scanEntry = document.getElementById("summaryScanEntry");
-    if (scanEntry) { const scanOn = form.elements.namedItem("scan_entry_open").value !== "false"; scanEntry.textContent = scanOn ? "On" : "Off"; scanEntry.classList.toggle("is-closed", !scanOn); }
+    if (scanEntry) { const scanOn = form.elements.namedItem("scan_entry_open").checked; scanEntry.textContent = scanOn ? "On" : "Off"; scanEntry.classList.toggle("is-closed", !scanOn); }
     const sound = document.getElementById("summarySound");
     if (sound) sound.textContent = form.elements.namedItem("scanner_sound").checked ? "On" : "Off";
     const vibration = document.getElementById("summaryVibration");
