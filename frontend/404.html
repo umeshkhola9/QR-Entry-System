@@ -3,9 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#0b6fb8">
+    <meta name="theme-color" content="#ff0000" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#00ffff" media="(prefers-color-scheme: dark)">
     <title>Page Not Found - Entry Desk</title>
-    <link rel="icon" type="image/png" href="/static/logo.png">
+    <link rel="icon" type="image/png" href="/static/icon.png">
+    <link rel="apple-touch-icon" href="/static/icon.png">
     <script>(function(){try{var t=localStorage.getItem("theme")||"system";if(t==="system")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t}catch(e){}})()</script>
     <link rel="stylesheet" href="/static/style.css">
 </head>
@@ -13,7 +15,7 @@
     <main class="nf-wrap">
         <article class="ticket nf-ticket" aria-labelledby="nfTitle">
             <div class="ticket-head">
-                <img src="/static/logo.png" alt="">
+                <img class="logo-light" src="/static/logo.png" alt=""><img class="logo-dark" src="/static/logo-dark.png" alt="">
                 <div><strong>Entry Desk</strong><span></span></div>
             </div>
             <div class="nf-body">
@@ -29,6 +31,6 @@
             </div>
         </article>
     </main>
-    <script src="/static/script.js?v=20261217-2"></script>
+    <script src="/static/script.js?v=20261219-1"></script>
 </body>
 </html>

@@ -4,9 +4,8 @@
 
 const page = document.body.dataset.page;
 const JWT_STORAGE_KEY = "jwt";
-// The app name and logo are fixed on every page. Settings never change them.
+// The app name is fixed on every page. Settings never change it (logos follow the theme in CSS).
 const APP_NAME = "Entry Desk";
-const APP_LOGO = "/static/logo.png";
 
 // ======================================================
 // Common Utility Functions
@@ -390,7 +389,7 @@ function showSessionContinueModal({ onContinue, onLogout }) {
     overlay.style.display = "grid";
     overlay.innerHTML = `
         <div class="auth-card">
-            <img src="/static/logo.png" alt="">
+            <img class="logo-light" src="/static/logo.png" alt=""><img class="logo-dark" src="/static/logo-dark.png" alt="">
             <h2>Welcome Back</h2>
             <p>Your session is still active.</p>
             <div class="auth-form">
@@ -581,33 +580,15 @@ async function loadPublicConfig() {
     revealApp();
 }
 
-// Sets the event's brand colour. Hover/tint shades are derived in CSS, and the
-// text colour on brand buttons flips to dark when the colour is light.
-function applyBrandColor(color) {
-    const root = document.documentElement;
-    root.style.setProperty("--brand", color);
-    const hex = /^#([0-9a-f]{6})$/i.exec(color);
-    if (!hex) return;
-    const [r, g, b] = [0, 2, 4]
-        .map((i) => parseInt(hex[1].slice(i, i + 2), 16) / 255)
-        .map((c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
-    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    root.style.setProperty("--on-brand", luminance > 0.42 ? "#102033" : "#ffffff");
-}
-
 function applyAppConfig() {
     if (!appConfig) return;
     const cfg = appConfig;
-    applyBrandColor(cfg.brand_color || "#0b6fb8");
     if (cfg.theme) applyTheme(cfg.theme);
-    // The app name and logo are fixed (APP_NAME and APP_LOGO) on every page and never come from settings.
+    // The app name is fixed (APP_NAME) on every page and never comes from settings.
     document.querySelectorAll(".brand").forEach((brand) => {
-        const img = brand.querySelector("img");
-        if (img) img.src = APP_LOGO;
         const nameNode = brand.querySelector(".brand-name");
         if (nameNode) nameNode.textContent = APP_NAME;
     });
-    document.querySelectorAll(".ticket-head img, .auth-card > img").forEach((img) => { img.src = APP_LOGO; });
     document.querySelectorAll(".ticket-head strong").forEach((node) => { node.textContent = APP_NAME; });
     document.querySelectorAll(".ticket-head span").forEach((node) => node.textContent = cfg.organization_name || "");
     if (page === "registration") {
@@ -1559,7 +1540,7 @@ let settingsInitialSnapshot = "";
 let settingsIsDirty = false;
 function settingsSnapshot(form, editor) {
     const payload = {};
-    ["event_name", "organization_name", "event_date", "event_location", "event_description", "brand_color", "theme"].forEach((key) => payload[key] = form.elements.namedItem(key).value);
+    ["event_name", "organization_name", "event_date", "event_location", "event_description", "theme"].forEach((key) => payload[key] = form.elements.namedItem(key).value);
     ["registration_open", "scan_entry_open", "scanner_sound", "scanner_vibration", "scanner_guest_popup", "protect_register", "protect_scanner", "protect_dashboard"].forEach((key) => payload[key] = form.elements.namedItem(key).checked);
     payload.custom_fields = cloneFields(customFieldsState);
     return payload;
@@ -1634,9 +1615,6 @@ function updateSettingsPreview() {
     const eventName = value("event_name") || "Your Event Name";
     const date = formatDateValue(value("event_date"), DATE_DEFAULT_FORMAT);
     const location = value("event_location");
-    const color = value("brand_color") || "#0b6fb8";
-    const colorValue = document.getElementById("brandColorValue");
-    if (colorValue) colorValue.textContent = color.toUpperCase();
     // Each group shows its current state while closed.
     const on = (key) => form.elements.namedItem(key).checked;
     const status = (key, text) => { const node = form.querySelector(`[data-status="${key}"]`); if (node) node.textContent = text; };
@@ -1648,7 +1626,7 @@ function updateSettingsPreview() {
     status("registration", `${on("registration_open") ? "Open" : "Closed"}, ${count} custom ${count === 1 ? "field" : "fields"}`);
     status("scanner", `Entry ${on("scan_entry_open") ? "on" : "off"}, ${feedback ? `with ${feedback}` : "no feedback"}`);
     status("security", `${locked} of 3 optional pages locked`);
-    status("appearance", `${theme.options[theme.selectedIndex]?.text || "Match Device"} theme, ${color.toUpperCase()}`);
+    status("appearance", `${theme.options[theme.selectedIndex]?.text || "Match Device"} theme`);
 }
 
 function populateSettingsForm(form, editor, config) {

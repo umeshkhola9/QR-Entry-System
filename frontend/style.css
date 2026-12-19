@@ -2,14 +2,14 @@
 
 /* ==========================================================================
    Entry Desk — design tokens
-   The brand colour is set by the event (Settings) and flows through --brand.
+   The primary colour is fixed per theme (light #ff0000, dark #00ffff) and flows through --brand.
    Everything else is a quiet blue-grey so the pass and the scan verdict are
    the only loud things on screen.
    ========================================================================== */
 :root{
   --ink:#17233a; --ink-2:#5a6780; --paper:#edf1f6; --surface:#fff; --surface-2:#f5f8fb;
   --line:#d9e1eb; --line-strong:#c2cddb;
-  --brand:#0b6fb8;
+  --brand:#ff0000;
   --brand-hover:color-mix(in srgb,var(--brand) 84%,#000);
   --brand-tint:color-mix(in srgb,var(--brand) 11%,transparent);
   --on-brand:#fff;
@@ -28,7 +28,7 @@
 html[data-theme="dark"]{
   --ink:#e8eff8; --ink-2:#9fb1c6; --paper:#0a1522; --surface:#12212f; --surface-2:#0e1b29;
   --line:#243a50; --line-strong:#35516c;
-  --brand:#4aa8ea; --brand-hover:color-mix(in srgb,var(--brand) 82%,#fff);
+  --brand:#00ffff; --brand-hover:color-mix(in srgb,var(--brand) 82%,#fff);
   --brand-tint:color-mix(in srgb,var(--brand) 18%,transparent); --on-brand:#06121f;
   --ok:#4ade80; --ok-bg:rgba(74,222,128,.14); --warn:#fbbf24; --warn-bg:rgba(251,191,36,.14);
   --bad:#f87171; --bad-bg:rgba(248,113,113,.14);
@@ -55,6 +55,11 @@ p{text-wrap:pretty}
 .app-bar-inner{width:min(1160px,calc(100% - 40px));margin:0 auto;height:64px;display:flex;align-items:center;justify-content:space-between;gap:20px}
 .brand{display:flex;align-items:center;gap:11px;min-width:0;font-family:var(--display);font-weight:700;font-size:1.08rem;letter-spacing:-.01em}
 .brand img{width:34px;height:34px;flex:none;object-fit:contain}
+.logo-dark{display:none}
+html[data-theme="dark"] .logo-light{display:none}
+html[data-theme="dark"] .logo-dark{display:block}
+.ticket-head .logo-dark{display:none!important}
+.ticket-head .logo-light{display:block!important}
 .brand-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .app-nav{display:flex;gap:2px;flex:none}
 .app-nav a{display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:var(--r-sm);color:var(--ink-2);font-weight:600;font-size:.92rem;transition:background .15s,color .15s}
@@ -106,7 +111,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--brand);box-shadow:0 0
 input:disabled,select:disabled,textarea:disabled{opacity:.6;cursor:not-allowed;background:var(--surface-2)}
 select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2389a0b6' stroke-width='2'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:38px;cursor:pointer}
 input[type="checkbox"]{width:20px;height:20px;min-height:20px;padding:0;accent-color:var(--brand);flex:none;cursor:pointer}
-input[type="color"]{padding:3px;cursor:pointer}
 input[type="search"]::-webkit-search-cancel-button{cursor:pointer}
 .field:has(>input[type="checkbox"]){display:flex;align-items:center;gap:10px;min-height:48px}
 .checkbox-state{font-weight:600;color:var(--ink)}
@@ -275,9 +279,6 @@ tbody tr:hover:has(.empty-state){background:transparent}
 .section-heading p,.subsection-heading p{font-size:.88rem;color:var(--ink-2);margin-top:4px;line-height:1.45}
 .required-mark{color:var(--bad)}
 .appearance-row{align-items:start}
-.color-control{display:flex;align-items:center;gap:12px;min-height:48px;padding:4px 12px 4px 6px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--surface)}
-.color-control input[type="color"]{width:44px;height:36px;min-height:36px;flex:none;padding:2px;border:0;background:transparent;box-shadow:none}
-.color-control output{font-size:.88rem;font-weight:600;letter-spacing:.04em;color:var(--ink-2)}
 .check-row{display:flex;gap:12px;align-items:flex-start;padding:6px 0;cursor:pointer}
 .check-row small{display:block;color:var(--ink-2);font-size:.82rem;font-weight:400;margin-top:3px;line-height:1.4}
 .setting-toggle{position:relative;align-items:center;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2);gap:14px}
@@ -616,7 +617,7 @@ html.app-loading body::before{
 .settings-layout.is-skeleton #summaryEventMeta,
 .settings-layout.is-skeleton .summary-line strong,
 .settings-layout.is-skeleton .count-pill,
-.settings-layout.is-skeleton .settings-accordion-content :is(input:not([type="checkbox"]):not([type="color"]),select,textarea,.color-control,.setting-toggle){
+.settings-layout.is-skeleton .settings-accordion-content :is(input:not([type="checkbox"]),select,textarea,.setting-toggle){
   background:linear-gradient(90deg,var(--sk) 25%,var(--sk-hi) 50%,var(--sk) 75%) 0 0/200% 100%;
   animation:shimmer 1.4s linear infinite;
   border-radius:8px;
@@ -633,7 +634,7 @@ html.app-loading body::before{
 
 /* Settings: hide placeholders and child content while values are on the way */
 .settings-layout.is-skeleton .settings-accordion-content :is(input,textarea)::placeholder{color:transparent}
-.settings-layout.is-skeleton .settings-accordion-content :is(.color-control,.setting-toggle)>*{visibility:hidden}
+.settings-layout.is-skeleton .settings-accordion-content :is(.setting-toggle)>*{visibility:hidden}
 .settings-layout.is-skeleton .summary-line strong{min-width:3ch}
 .settings-layout.is-skeleton .settings-accordion-content .date-input::after{display:none}
 
