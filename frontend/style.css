@@ -29,7 +29,7 @@ html[data-theme="dark"]{
   --ink:#e8eff8; --ink-2:#9fb1c6; --paper:#0a1522; --surface:#12212f; --surface-2:#0e1b29;
   --line:#243a50; --line-strong:#35516c;
   --brand:#00ffff; --brand-hover:color-mix(in srgb,var(--brand) 82%,#fff);
-  --brand-tint:color-mix(in srgb,var(--brand) 18%,transparent); --on-brand:#06121f;
+  --brand-tint:color-mix(in srgb,var(--brand) 18%,transparent); --on-brand:#fff;
   --ok:#4ade80; --ok-bg:rgba(74,222,128,.14); --warn:#fbbf24; --warn-bg:rgba(251,191,36,.14);
   --bad:#f87171; --bad-bg:rgba(248,113,113,.14);
   --ticket-head:color-mix(in srgb,var(--brand) 42%,#08121e);
