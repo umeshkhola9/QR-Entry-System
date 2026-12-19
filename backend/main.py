@@ -207,8 +207,6 @@ DEFAULT_SETTINGS = {
     "event_date": "",
     "event_location": "",
     "event_description": "Fill in the details to issue a single-use QR pass for the gate.",
-    "logo_url": "/static/logo.png",
-    "brand_color": "#0b6fb8",
     "theme": "system",
     "registration_open": True,
     "scan_entry_open": True,
@@ -288,14 +286,8 @@ def clean_settings(payload: dict) -> dict:
         result[key] = str(result.get(key, "")).strip()[:500]
     result["event_date"] = str(result.get("event_date") or "").strip()[:40]
     result["event_location"] = str(result.get("event_location") or "").strip()[:200]
-    # The app logo is fixed on every page, so any logo value in the request or a backup is ignored.
-    result["logo_url"] = DEFAULT_SETTINGS["logo_url"]
     if not result["event_name"]:
         raise HTTPException(status_code=400, detail="Event name is required.")
-    color = str(result.get("brand_color", "#0b6fb8"))
-    if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
-        raise HTTPException(status_code=400, detail="Brand color must be a valid hex color.")
-    result["brand_color"] = color
     result["theme"] = result.get("theme") if result.get("theme") in ("system", "light", "dark") else "system"
     result["registration_open"] = bool(result.get("registration_open", True))
     result["scan_entry_open"] = bool(result.get("scan_entry_open", True))
@@ -439,7 +431,7 @@ async def custom_404_handler(request: Request, exc):
     return FileResponse(BASE_DIR / "frontend" / "404.html", status_code=404, headers={"Cache-Control": "no-store, max-age=0"})
 
 
-PUBLIC_CONFIG_KEYS = ("event_name", "organization_name", "event_date", "event_location", "event_description", "logo_url", "brand_color", "theme", "registration_open", "scan_entry_open", "scanner_sound", "scanner_vibration", "scanner_guest_popup", "protect_register", "protect_scanner", "protect_dashboard", "custom_fields", "search_field")
+PUBLIC_CONFIG_KEYS = ("event_name", "organization_name", "event_date", "event_location", "event_description", "theme", "registration_open", "scan_entry_open", "scanner_sound", "scanner_vibration", "scanner_guest_popup", "protect_register", "protect_scanner", "protect_dashboard", "custom_fields", "search_field")
 NO_STORE_HEADERS = {"Cache-Control": "no-store, max-age=0"}
 
 
@@ -448,8 +440,8 @@ def render_page(filename: str, db: Session):
 
     The settings are written into ``localStorage.entryDeskPublicConfig`` by a tiny script placed
     first in <head>, before the page's own bootstrap script and script.js read that cache, and the
-    app logo and name stay fixed. A first visit (or one after the browser's site
-    data was cleared) therefore paints with the saved theme, colour and fields instead of
+    app name stays fixed. A first visit (or one after the browser's site
+    data was cleared) therefore paints with the saved theme and fields instead of
     flashing the built-in defaults. If anything fails, the plain file is served.
     """
     path = BASE_DIR / "frontend" / filename
