@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-    <meta name="theme-color" content="#ff0000" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0000ff" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#00ffff" media="(prefers-color-scheme: dark)">
     <title>Settings - Entry Desk</title>
     <link rel="icon" type="image/png" href="/static/icon.png">
@@ -13,7 +13,7 @@
     var config = null;
     try {
         config = JSON.parse(localStorage.getItem("entryDeskPublicConfig") || "null");
-        var savedTheme = (config && config.theme) || localStorage.getItem("theme") || "system";
+        var savedTheme = (config && config.theme) || localStorage.getItem("theme") || "dark";
         if (savedTheme === "system") {
             savedTheme = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
         }
@@ -53,7 +53,7 @@
     });
 })();
 </script>
-    <link rel="stylesheet" href="/static/style.css?v=20261219-2">
+    <link rel="stylesheet" href="/static/style.css?v=20261219-3">
 </head>
 <body data-page="settings" class="protected-page">
     <div id="loginOverlay" class="auth-overlay" style="display: none;">
@@ -126,7 +126,7 @@
                     <section class="panel settings-section" id="appearanceSection">
                         <div class="section-heading"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></svg></span><div><h2>Appearance</h2><p data-status="appearance">Color theme.</p></div></div>
                         <div class="form-row appearance-row">
-                            <label class="field">Color Theme<select name="theme"><option value="system">Match Device</option><option value="light">Light</option><option value="dark">Dark</option></select><small>Controls the overall interface theme.</small></label>
+                            <label class="field">Color Theme<select name="theme"><option value="system">Match Device</option><option value="light">Light</option><option value="dark" selected>Dark</option></select><small>Controls the overall interface theme.</small></label>
                         </div>
                     </section>
                     <section class="panel settings-section" id="backupSection">
@@ -152,6 +152,6 @@
         </div>
     </div>
 
-    <script src="/static/script.js?v=20261219-2"></script>
+    <script src="/static/script.js?v=20261219-3"></script>
 </body>
 </html>

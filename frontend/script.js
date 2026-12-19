@@ -1626,7 +1626,7 @@ function updateSettingsPreview() {
     status("registration", `${on("registration_open") ? "Open" : "Closed"}, ${count} custom ${count === 1 ? "field" : "fields"}`);
     status("scanner", `Entry ${on("scan_entry_open") ? "on" : "off"}, ${feedback ? `with ${feedback}` : "no feedback"}`);
     status("security", `${locked} of 3 optional pages locked`);
-    status("appearance", `${theme.options[theme.selectedIndex]?.text || "Match Device"} theme`);
+    status("appearance", `${theme.options[theme.selectedIndex]?.text || "Dark"} theme`);
 }
 
 function populateSettingsForm(form, editor, config) {
@@ -2898,10 +2898,10 @@ function applyTheme(theme) {
     document.documentElement.setAttribute("data-theme", resolved);
 }
 
-// Reads the saved preference (defaulting to "system") and applies it.
+// Reads the saved preference (defaulting to "dark") and applies it.
 // Returns the preference that was loaded.
 function loadTheme() {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY) || "system";
+    const saved = localStorage.getItem(THEME_STORAGE_KEY) || "dark";
     applyTheme(saved);
     return saved;
 }
@@ -2915,7 +2915,7 @@ function listenForSystemTheme() {
 
     themeMediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
     const handleChange = () => {
-        const current = localStorage.getItem(THEME_STORAGE_KEY) || "system";
+        const current = localStorage.getItem(THEME_STORAGE_KEY) || "dark";
         if (current === "system") {
             applyTheme("system");
         }

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-    <meta name="theme-color" content="#ff0000" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0000ff" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#00ffff" media="(prefers-color-scheme: dark)">
     <meta name="description" content="Register attendees, issue QR passes, and manage event entry with Entry Desk.">
     <meta property="og:title" content="Entry Desk">
@@ -18,7 +18,7 @@
     var config = null;
     try {
         config = JSON.parse(localStorage.getItem("entryDeskPublicConfig") || "null");
-        var savedTheme = (config && config.theme) || localStorage.getItem("theme") || "system";
+        var savedTheme = (config && config.theme) || localStorage.getItem("theme") || "dark";
         if (savedTheme === "system") {
             savedTheme = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
         }
@@ -58,7 +58,7 @@
     });
 })();
 </script>
-    <link rel="stylesheet" href="/static/style.css?v=20261219-2">
+    <link rel="stylesheet" href="/static/style.css?v=20261219-3">
 </head>
 <body data-page="home">
     <header class="app-bar">
@@ -142,6 +142,6 @@
             </ol>
         </section>
     </main>
-    <script src="/static/script.js?v=20261219-2"></script>
+    <script src="/static/script.js?v=20261219-3"></script>
 </body>
 </html>
