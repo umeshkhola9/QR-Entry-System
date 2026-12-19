@@ -207,7 +207,7 @@ DEFAULT_SETTINGS = {
     "event_date": "",
     "event_location": "",
     "event_description": "Fill in the details to issue a single-use QR pass for the gate.",
-    "theme": "system",
+    "theme": "dark",
     "registration_open": True,
     "scan_entry_open": True,
     "scanner_sound": True,
@@ -288,7 +288,7 @@ def clean_settings(payload: dict) -> dict:
     result["event_location"] = str(result.get("event_location") or "").strip()[:200]
     if not result["event_name"]:
         raise HTTPException(status_code=400, detail="Event name is required.")
-    result["theme"] = result.get("theme") if result.get("theme") in ("system", "light", "dark") else "system"
+    result["theme"] = result.get("theme") if result.get("theme") in ("system", "light", "dark") else "dark"
     result["registration_open"] = bool(result.get("registration_open", True))
     result["scan_entry_open"] = bool(result.get("scan_entry_open", True))
     result["scanner_sound"] = bool(result.get("scanner_sound", True))
