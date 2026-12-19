@@ -27,7 +27,7 @@ Locate code by **function name** (`grep -n "name" file`), not by line number.
 - **Purpose:** event entry management. Attendees self-register (public by default) and receive a unique single-use QR pass. Staff (one shared admin password) scan passes at the gate, manage the guest list (manual check-in, undo, edit, delete, WhatsApp share, JSON backup/restore) and configure event details, branding, registration fields and scanner feedback.
 - **Architecture:** one FastAPI process serves the JSON API, the HTML pages and the static frontend (same origin). No frontend build step.
 - **Users:** public (Home, Register); staff (Scanner, Dashboard, Settings).
-- **Built-in defaults:** event name "Entry Desk", organization "Your Organization", The app name "Entry Desk" (`APP_NAME` in `script.js`), the theme logos (`/static/logo.png` light, `/static/logo-dark.png` dark, switched in CSS), the favicon (`/static/icon.png`) and the primary colours (light `#ff0000`, dark `#00ffff`, `--brand` in `style.css`) are **fixed branding** and are never changed by settings; event name, organization and the other settings are overridden by saved settings.
+- **Built-in defaults:** event name "Entry Desk", organization "Your Organization", The app name "Entry Desk" (`APP_NAME` in `script.js`), the theme logos (`/static/logo.png` light, `/static/logo-dark.png` dark, switched in CSS), the favicon (`/static/icon.png`) and the primary colours (light `#0000ff`, dark `#00ffff`, `--brand` in `style.css`) are **fixed branding** and are never changed by settings; event name, organization and the other settings are overridden by saved settings.
 
 ---
 
@@ -111,7 +111,7 @@ Singleton row `id=1`; `config` (JSON, NOT NULL) holds the settings object.
 `Base.metadata.create_all` creates missing tables at import of `main.py`. There is no migration tool or in-place schema patching: a schema change must be applied manually (or the table recreated).
 
 ### Settings object (`app_settings.config`)
-Keys (all defined in `DEFAULT_SETTINGS`): `event_name`, `organization_name`, `event_date`, `event_location`, `event_description`, `theme` (`system|light|dark`), `registration_open`, `scan_entry_open` (bool, default true; false = scanning is switched Off), `scanner_sound`, `scanner_vibration`, `scanner_guest_popup` (bool, default false), `protect_register` (bool, default false), `protect_scanner`, `protect_dashboard` (bool, default true), `custom_fields` (list), `search_field` (computed). `get_settings` returns only these keys (unknown keys stored in old rows are dropped on read).
+Keys (all defined in `DEFAULT_SETTINGS`): `event_name`, `organization_name`, `event_date`, `event_location`, `event_description`, `theme` (`system|light|dark`, default `dark`), `registration_open`, `scan_entry_open` (bool, default true; false = scanning is switched Off), `scanner_sound`, `scanner_vibration`, `scanner_guest_popup` (bool, default false), `protect_register` (bool, default false), `protect_scanner`, `protect_dashboard` (bool, default true), `custom_fields` (list), `search_field` (computed). `get_settings` returns only these keys (unknown keys stored in old rows are dropped on read).
 
 ### Custom field object (validated in `clean_settings`)
 - `key`: first letter forced uppercase; regex `[A-Z][A-Za-z0-9_]{0,39}`; not `name` / `extra_data` (case-insensitive); unique case-insensitively.
@@ -348,7 +348,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | WhatsApp share | – | share branch in the `initDashboardPage` click handler |
 | JSON backup / restore | `export_json_backup`, `import_json_backup` | `initBackupControls`; Backup section in `settings.html` |
 | Event settings (name, date, location, description; logo and colours are fixed) | `get_settings`, `clean_settings`, `/api/settings`, `/public-config` | `settings.html`, `initSettingsPage`, `applyAppConfig`, `loadPublicConfig` |
-| Primary colour (fixed: light `#ff0000`, dark `#00ffff`) | – | `style.css` `:root` / `html[data-theme="dark"]` `--brand*`, `--on-brand` |
+| Primary colour (fixed: light `#0000ff`, dark `#00ffff`) | – | `style.css` `:root` / `html[data-theme="dark"]` `--brand*`, `--on-brand` |
 | Logo (light/dark) and favicon | – | `.logo-light` / `.logo-dark` images in every page and `showSessionContinueModal`, `style.css` `.logo-*` rules, `<link rel="icon">` → `/static/icon.png` |
 | Theme light / dark / system | `clean_settings` (`theme`) | `applyTheme`, `loadTheme`, `listenForSystemTheme`, `style.css` `html[data-theme="dark"]` |
 | Open / close registration | `registration_open`, `_register_guest` (403) | `applyAppConfig` (disables the form) |
